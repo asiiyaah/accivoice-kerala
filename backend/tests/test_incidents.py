@@ -34,9 +34,10 @@ def client(monkeypatch):
     db = TestingSession()
     reporter = User(name="Test Reporter", email="reporter-fixture@example.com", password_hash=TEST_PASSWORD_HASH, role="REPORTER")
     police = User(name="Test Officer", email="police-fixture@example.com", password_hash=TEST_PASSWORD_HASH, role="POLICE")
-    db.add_all([reporter, police])
+    admin = User(name="Test Admin", email="admin-fixture@example.com", password_hash=TEST_PASSWORD_HASH, role="ADMIN")
+    db.add_all([reporter, police, admin])
     db.commit()
-    reporter_id, police_id = reporter.id, police.id
+    reporter_id, police_id, admin_id = reporter.id, police.id, admin.id
     db.close()
 
     def override_get_db():
@@ -54,6 +55,7 @@ def client(monkeypatch):
         test_client.reporter_id = reporter_id
         test_client.reporter_headers = {"Authorization": f"Bearer {create_access_token(reporter_id)}"}
         test_client.police_headers = {"Authorization": f"Bearer {create_access_token(police_id)}"}
+        test_client.admin_headers = {"Authorization": f"Bearer {create_access_token(admin_id)}"}
         test_client.testing_session_factory = TestingSession
         test_client.mock_email_service = mock_email_service
         yield test_client
@@ -330,6 +332,25 @@ def test_database_initialization_adds_reporter_id_to_existing_sqlite_schema():
     legacy_engine.dispose()
 
 
+def test_database_initialization_adds_hospital_fields_to_existing_schema():
+    legacy_engine = create_engine("sqlite://")
+    with legacy_engine.begin() as connection:
+        connection.execute(text(
+            "CREATE TABLE users (id INTEGER PRIMARY KEY, name VARCHAR(128), email VARCHAR(320), "
+            "password_hash VARCHAR(512), role VARCHAR(16), created_at DATETIME)"
+        ))
+        connection.execute(text("CREATE TABLE incidents (id VARCHAR(32) PRIMARY KEY)"))
+    init_db(legacy_engine)
+    user_columns = {column["name"] for column in inspect(legacy_engine).get_columns("users")}
+    incident_columns = {column["name"] for column in inspect(legacy_engine).get_columns("incidents")}
+    event_columns = {column["name"] for column in inspect(legacy_engine).get_columns("incident_events")}
+    assert {"hospital_id", "is_active"} <= user_columns
+    assert {"hospital_id", "reporter_id"} <= incident_columns
+    assert {"actor_role", "actor_id"} <= event_columns
+    assert "hospitals" in inspect(legacy_engine).get_table_names()
+    legacy_engine.dispose()
+
+
 def test_database_initialization_migrates_existing_user_owned_incidents_once():
     legacy_engine = create_engine("sqlite://")
     with legacy_engine.begin() as connection:
@@ -385,8 +406,6 @@ def test_health_and_incident_crud(client):
 
 @pytest.mark.parametrize(("path", "body", "field", "value"), [
     ("police", {"status": "DISPATCHED", "message": "Two officers dispatched"}, "police_status", "DISPATCHED"),
-    ("ambulance", {"status": "REQUESTED"}, "ambulance_status", "REQUESTED"),
-    ("hospital", {"status": "NOTIFIED", "hospital_name": "Demo Hospital"}, "hospital_status", "NOTIFIED"),
     ("traffic", {"status": "DIVERSION_INITIATED"}, "traffic_status", "DIVERSION_INITIATED"),
 ])
 def test_individual_response_workflows(client, path, body, field, value):
@@ -401,15 +420,13 @@ def test_individual_response_workflows(client, path, body, field, value):
 def test_combined_voice_timeline_resolution_and_facilities(client):
     incident = create_incident(client)
     updated = police_call(client, "PATCH", f"/api/incidents/{incident['incident_id']}/response", json={
-        "police_status": "DISPATCHED", "ambulance_status": "EN_ROUTE",
-        "hospital_status": "NOTIFIED", "traffic_status": "DIVERSION_INITIATED",
+        "police_status": "DISPATCHED", "traffic_status": "DIVERSION_INITIATED",
         "message": "Response teams updated",
     }).json()
     assert updated["status"] == "RESPONDING"
-    assert len(updated["timeline"]) == 6
+    assert len(updated["timeline"]) == 4
     same = police_call(client, "PATCH", f"/api/incidents/{incident['incident_id']}/response", json={
-        "police_status": "DISPATCHED", "ambulance_status": "EN_ROUTE",
-        "hospital_status": "NOTIFIED", "traffic_status": "DIVERSION_INITIATED",
+        "police_status": "DISPATCHED", "traffic_status": "DIVERSION_INITIATED",
     }).json()
     assert len(same["timeline"]) == len(updated["timeline"])
     voiced = police_call(client, "POST", f"/api/incidents/{incident['incident_id']}/voice-update", json={

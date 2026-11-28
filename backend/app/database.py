@@ -44,9 +44,40 @@ def get_db() -> Generator[Session, None, None]:
 
 def init_db(target_engine: Engine = engine) -> None:
     # Import models before create_all so their tables are registered on Base.
-    from app.models import Incident, IncidentClaim, Reporter, User, incident  # noqa: F401
+    from app.models import Hospital, Incident, IncidentClaim, Reporter, User, incident  # noqa: F401
 
     Base.metadata.create_all(bind=target_engine)
+    # Additive compatibility updates for existing SQLite/PostgreSQL prototypes.
+    for table_name, column_name, column_ddl in (
+        ("users", "hospital_id", "INTEGER REFERENCES hospitals(id)"),
+        ("users", "is_active", "BOOLEAN NOT NULL DEFAULT TRUE"),
+        ("incidents", "hospital_id", "INTEGER REFERENCES hospitals(id)"),
+        ("incident_events", "actor_role", "VARCHAR(16)"),
+        ("incident_events", "actor_id", "INTEGER"),
+    ):
+        columns = {column["name"] for column in inspect(target_engine).get_columns(table_name)}
+        if column_name not in columns:
+            with target_engine.begin() as connection:
+                connection.exec_driver_sql(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_ddl}")
+    if target_engine.dialect.name == "postgresql":
+        constraints = {item["name"] for item in inspect(target_engine).get_check_constraints("users")}
+        if "ck_users_hospital_role_membership" not in constraints:
+            with target_engine.begin() as connection:
+                connection.exec_driver_sql(
+                    "ALTER TABLE users ADD CONSTRAINT ck_users_hospital_role_membership "
+                    "CHECK ((role = 'HOSPITAL' AND hospital_id IS NOT NULL) OR "
+                    "(role <> 'HOSPITAL' AND hospital_id IS NULL)) NOT VALID"
+                )
+                connection.exec_driver_sql(
+                    "ALTER TABLE users VALIDATE CONSTRAINT ck_users_hospital_role_membership"
+                )
+    with target_engine.begin() as connection:
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_users_hospital_id ON users (hospital_id)"
+        )
+        connection.exec_driver_sql(
+            "CREATE INDEX IF NOT EXISTS ix_incidents_hospital_id ON incidents (hospital_id)"
+        )
     # create_all does not add new columns to an existing prototype database.
     if "reporter_id" not in {column["name"] for column in inspect(target_engine).get_columns("incidents")}:
         with target_engine.begin() as connection:

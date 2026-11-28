@@ -12,7 +12,7 @@ from app.models.incident import Incident, utc_now
 from app.models.incident_claim import IncidentClaim
 from app.models.reporter import Reporter
 from app.models.user import User
-from app.routes.dependencies import get_current_user, get_optional_user, require_police, require_reporter
+from app.routes.dependencies import get_current_user, get_optional_user, require_police_or_admin, require_reporter
 from app.schemas.incident import (
     IncidentCreate,
     IncidentOut,
@@ -23,6 +23,7 @@ from app.schemas.incident import (
 )
 from app.services.email import EmailService, get_email_service, incident_setup_url
 from app.services.reporters import find_or_create_reporter
+from app.services.hospital_assignment import select_hospital
 from app.services.timeline import add_event
 
 router = APIRouter(prefix="/api/incidents", tags=["incidents"])
@@ -61,8 +62,14 @@ def create_incident(
         reporter_id=reporter.id,
         **payload.model_dump(exclude={"name", "phone", "email"}),
     )
+    assigned_hospital = select_hospital(db, incident.latitude, incident.longitude)
+    if assigned_hospital is not None:
+        incident.hospital_id = assigned_hospital.id
+        incident.hospital_status = "NOTIFIED"
     db.add(incident)
     add_event(db, incident, "ACCIDENT_REPORTED", f"Accident reported at {incident.location}")
+    if assigned_hospital is not None:
+        add_event(db, incident, "HOSPITAL_NOTIFIED", "Nearest active hospital notified")
     raw_claim_token: str | None = None
     now = utc_now()
     authenticated_owner = (
@@ -114,7 +121,7 @@ def list_incidents(
     status_filter: IncidentStatus | None = Query(default=None, alias="status"),
     priority: Priority | None = None,
     db: Session = Depends(get_db),
-    _: User = Depends(require_police),
+    _: User = Depends(require_police_or_admin),
 ) -> list[Incident]:
     query = select(Incident).options(selectinload(Incident.timeline)).order_by(Incident.created_at.desc())
     if status_filter is not None:
@@ -131,7 +138,7 @@ def read_incident(
     current_user: User = Depends(get_current_user),
 ) -> Incident | ReporterIncidentProgress:
     incident = get_incident(db, incident_id)
-    if current_user.role == "POLICE":
+    if current_user.role in {"POLICE", "ADMIN"}:
         return incident
     if current_user.role != "REPORTER" or not _is_claimed_by(db, incident.id, current_user.id):
         # Avoid revealing whether another reporter's incident exists.

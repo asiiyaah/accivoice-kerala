@@ -30,12 +30,14 @@ class Incident(Base):
     ambulance_status: Mapped[str] = mapped_column(String(24), default="NOT_REQUIRED")
     hospital_status: Mapped[str] = mapped_column(String(24), default="NOT_REQUIRED")
     traffic_status: Mapped[str] = mapped_column(String(24), default="NORMAL")
+    hospital_id: Mapped[int | None] = mapped_column(ForeignKey("hospitals.id"), nullable=True, index=True)
     reporter_id: Mapped[int | None] = mapped_column(ForeignKey("reporters.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
     timeline: Mapped[list["IncidentEvent"]] = relationship(
         back_populates="incident", cascade="all, delete-orphan", order_by="IncidentEvent.timestamp"
     )
+    hospital: Mapped["Hospital | None"] = relationship(back_populates="incidents")
 
 
 class IncidentEvent(Base):
@@ -46,4 +48,6 @@ class IncidentEvent(Base):
     timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     event: Mapped[str] = mapped_column(String(64))
     message: Mapped[str] = mapped_column(Text)
+    actor_role: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    actor_id: Mapped[int | None] = mapped_column(nullable=True)
     incident: Mapped[Incident] = relationship(back_populates="timeline")

@@ -67,3 +67,26 @@ def require_police(current_user: User = Depends(get_current_user)) -> User:
     if current_user.role != "POLICE":
         raise HTTPException(status_code=403, detail="Police role required")
     return current_user
+
+
+def require_police_or_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role not in {"POLICE", "ADMIN"}:
+        raise HTTPException(status_code=403, detail="Police or admin role required")
+    return current_user
+
+
+def require_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role != "ADMIN":
+        raise HTTPException(status_code=403, detail="Admin role required")
+    return current_user
+
+
+def require_hospital(current_user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> User:
+    if current_user.role != "HOSPITAL" or current_user.hospital_id is None:
+        raise HTTPException(status_code=403, detail="Hospital role required")
+    from app.models.hospital import Hospital
+
+    hospital = db.get(Hospital, current_user.hospital_id)
+    if hospital is None or not hospital.active or not current_user.is_active:
+        raise HTTPException(status_code=403, detail="Hospital account is inactive")
+    return current_user

@@ -16,6 +16,9 @@ class Settings(BaseSettings):
     demo_police_name: str = "Demo Police Officer"
     demo_police_email: str = "police@accivoice.demo"
     demo_police_password: str | None = None
+    admin_name: str = "AcciVoice Administrator"
+    admin_email: str = "admin@accivoice.local"
+    admin_password: str | None = None
     reporter_claim_token_expire_minutes: int = Field(default=1440, gt=0)
     email_mode: Literal["mock", "smtp"] = "mock"
     public_app_url: str = "http://localhost:3000"

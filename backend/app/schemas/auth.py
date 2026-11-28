@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-Role = Literal["REPORTER", "POLICE"]
+Role = Literal["REPORTER", "POLICE", "HOSPITAL", "ADMIN"]
 
 
 class CredentialsBase(BaseModel):
@@ -44,6 +44,8 @@ class UserPublic(BaseModel):
     name: str
     email: str
     role: Role
+    hospital_id: int | None = None
+    is_active: bool = True
 
 
 class TokenResponse(BaseModel):

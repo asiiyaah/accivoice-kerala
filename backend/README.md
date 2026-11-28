@@ -43,7 +43,20 @@ The reporting flow is guest-first: a witness can submit an incident and contact 
 
 All auth settings come from the environment. `JWT_SECRET_KEY` must be at least 32 characters; replace the local example with a securely generated secret in production. `JWT_ALGORITHM` defaults to `HS256`, and `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` defaults to 60. Render should provide a strong `JWT_SECRET_KEY` as a separate environment variable from `DATABASE_URL`.
 
-Public registration creates `REPORTER` accounts only. The `POLICE` role is assigned only by the local seed command or an administrator-managed database process; clients cannot select a role during registration. Passwords use Argon2 hashes, and hashes are never returned by the API.
+Public registration creates `REPORTER` accounts only. `POLICE`, `HOSPITAL`, and `ADMIN` accounts are provisioned through controlled seed or admin workflows; clients cannot select a role during registration. Passwords use Argon2 hashes, and hashes are never returned by the API. Hospital users belong to exactly one Hospital; all other roles have no `hospital_id`.
+
+### Roles and hospital response workflow
+
+```text
+REPORTER ── report and track own progress ──┐
+POLICE ──── police and traffic response ────┼── INCIDENT ── timeline
+HOSPITAL ── acceptance and ambulance flow ──┘
+ADMIN ───── hospital and hospital-user management
+```
+
+Incidents are assigned by the backend to the nearest active hospital with coordinates. If no eligible hospital exists, the incident remains unassigned with `hospital_status=NOT_REQUIRED`. Assignment creates a `HOSPITAL_NOTIFIED` timeline event. Hospitals can accept or decline; acceptance enables the ordered ambulance states `REQUESTED → DISPATCHED → EN_ROUTE → ARRIVED`. Each transition is recorded with its actor role and ID. Reporter progress shows event names and timestamps only; it omits event messages and incident medical details. A declined hospital remains associated with the incident and visible in its list for future manual follow-up.
+
+Only `POLICE` can update police and traffic states or resolve incidents. Only the hospital assigned to an incident can accept, decline, or update its ambulance state. Police update routes for hospital and ambulance states return HTTP 403. Hospital users cannot access `/api/admin/*` or incidents assigned to another hospital. `ADMIN` can view the global incident dashboard and manage hospitals and hospital users.
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
@@ -51,13 +64,22 @@ Public registration creates `REPORTER` accounts only. The `POLICE` role is assig
 | POST | `/api/auth/login` | Public | Verify credentials and receive a token |
 | GET | `/api/auth/me` | Authenticated | Return the current user's public profile |
 | POST | `/api/auth/claim` | Public or matching authenticated reporter | Create/link an account from a one time incident claim token |
+| POST | `/api/admin/hospitals` | ADMIN | Create a hospital |
+| GET/PATCH | `/api/admin/hospitals/{hospital_id}` | ADMIN | View or update hospital details and active state |
+| GET | `/api/admin/hospitals` | ADMIN | List hospitals |
+| POST | `/api/admin/hospitals/{hospital_id}/users` | ADMIN | Provision a hospital account |
+| PATCH | `/api/admin/users/{user_id}` | ADMIN | Update/deactivate a hospital account |
 | POST | `/api/incidents` | Public; optional reporter token | Submit a guest or signed in incident |
 | GET | `/api/me/incidents` | REPORTER | List incidents explicitly claimed by this account |
 | GET | `/api/me/incidents/{id}` | REPORTER | Read progress for one claimed incident |
 | POST | `/api/analyze` | REPORTER | AI handoff only; no incident is created |
-| GET | `/api/incidents` | POLICE | Response dashboard list |
-| GET | `/api/incidents/{id}` | POLICE or claiming REPORTER | Full police detail or safe reporter progress |
-| POST/PATCH | `/api/incidents/{id}/...` | POLICE | Manage response, voice updates, and resolution |
+| GET | `/api/incidents` | POLICE or ADMIN | Response dashboard list |
+| GET | `/api/incidents/{id}` | POLICE/ADMIN or claiming REPORTER | Full responder detail or safe reporter progress |
+| GET | `/api/hospital/incidents` | HOSPITAL | List only incidents assigned to the user's hospital |
+| GET | `/api/hospital/incidents/{id}` | HOSPITAL | Read one incident assigned to the user's hospital |
+| POST | `/api/hospital/incidents/{id}/accept` or `/decline` | HOSPITAL | Accept or decline hospital notification |
+| POST | `/api/hospital/incidents/{id}/ambulance/{action}` | HOSPITAL | Request, dispatch, mark en-route, or arrival |
+| POST/PATCH | `/api/incidents/{id}/...` | POLICE | Manage police and traffic response, voice updates, and resolution |
 
 ### Guest report and account claim
 
@@ -110,7 +132,7 @@ $headers = @{ Authorization = "Bearer $($login.access_token)" }
 Invoke-RestMethod -Uri http://127.0.0.1:8000/api/auth/me -Headers $headers
 ```
 
-`REPORTER` users can read incidents explicitly linked through account creation or a valid claim. Guest incident creation does not require a token. `POLICE` users can list all incidents, read any incident, and manage police, ambulance, hospital, traffic, voice-update, and resolution endpoints. Protected calls without a valid token return 401; authenticated users with the wrong role receive 403. The incident request schema rejects client-supplied `reporter_id` and backend-controlled response fields.
+`REPORTER` users can read incidents explicitly linked through account creation or a valid claim. Guest incident creation does not require a token. `POLICE` users can list/read all incidents and manage police, traffic, voice-update, and resolution workflows. `HOSPITAL` users can access only incidents assigned to their hospital and manage hospital acceptance and ambulance progression. Protected calls without a valid token return 401; authenticated users with the wrong role receive 403. The incident request schema rejects client-supplied `reporter_id`, `hospital_id`, and backend-controlled response fields.
 
 The `/api/analyze` route is protected for reporters. It extracts structured fields from transcript text without creating an incident; speech-to-text remains a client-side responsibility.
 
@@ -121,7 +143,15 @@ $env:DEMO_POLICE_PASSWORD = 'PoliceDemo123!'
 python -m app.seed_demo_police
 ```
 
-This creates `police@accivoice.demo` / `Demo Police Officer` with the password supplied in that shell. These example credentials are for local demos only. The password is not stored in source code or `.env.example`; production police access must be provisioned securely.
+This creates the configured demo police account. The password is supplied at runtime and is not stored in source code or `.env.example`.
+
+To provision the first administrator, set `ADMIN_NAME`, `ADMIN_EMAIL`, and a strong `ADMIN_PASSWORD` in the environment, then run:
+
+```powershell
+python -m app.seed_admin
+```
+
+The seed is safe to repeat: it reports an existing ADMIN and refuses to take over an email assigned to another role. Sign in as ADMIN, create hospitals through `POST /api/admin/hospitals`, then create their users through `POST /api/admin/hospitals/{hospital_id}/users`. The API assigns `role=HOSPITAL` and `hospital_id`; credentials are never configured in source control.
 
 ## API
 
@@ -182,10 +212,13 @@ All JSON status values are uppercase. Invalid fields and status values return HT
 | GET | `/api/incidents?status=RESPONDING&priority=HIGH` | List and filter newest first |
 | GET | `/api/incidents/{id}` | Incident details and timeline |
 | POST | `/api/incidents/{id}/police` | Update police status |
-| POST | `/api/incidents/{id}/ambulance` | Update ambulance status |
-| POST | `/api/incidents/{id}/hospital` | Update hospital status |
 | POST | `/api/incidents/{id}/traffic` | Update traffic status |
-| PATCH | `/api/incidents/{id}/response` | Update multiple response statuses |
+| PATCH | `/api/incidents/{id}/response` | Update police/traffic statuses |
+| GET | `/api/hospital/incidents` | List incidents assigned to the current hospital |
+| GET | `/api/hospital/incidents/{id}` | Read an assigned incident |
+| POST | `/api/hospital/incidents/{id}/accept` | Accept hospital notification |
+| POST | `/api/hospital/incidents/{id}/decline` | Decline hospital notification |
+| POST | `/api/hospital/incidents/{id}/ambulance/{action}` | Hospital ambulance workflow (`request`, `dispatch`, `en-route`, `arrived`) |
 | POST | `/api/incidents/{id}/voice-update` | Apply AI parsed officer voice update |
 | POST | `/api/incidents/{id}/resolve` | Resolve an incident |
 | GET | `/api/facilities/nearby?latitude=10.01&longitude=76.35&radius_km=25&type=hospital` | Find nearest mock facilities |
@@ -204,14 +237,14 @@ Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/incidents/$id/pol
   -ContentType 'application/json' -Body '{"status":"DISPATCHED","message":"Two officers dispatched"}'
 
 Invoke-RestMethod -Method Patch -Uri "http://127.0.0.1:8000/api/incidents/$id/response" `
-  -ContentType 'application/json' -Body '{"ambulance_status":"REQUESTED","traffic_status":"DIVERSION_INITIATED"}'
+  -ContentType 'application/json' -Body '{"police_status":"DISPATCHED","traffic_status":"DIVERSION_INITIATED"}'
 ```
 
-Police, ambulance, hospital, and traffic request bodies use `status`; hospital may also include `hospital_name`. The combined update accepts any subset of `police_status`, `ambulance_status`, `hospital_status`, and `traffic_status`. The voice update accepts a `transcript` plus any status fields already extracted by the AI layer. This backend does not perform NLP. Repeating a status does not create duplicate timeline events. Police response moves a non-resolved incident to `RESPONDING`; resolution sets `RESOLVED`.
+Police and traffic updates use `status`. The combined and voice updates accept police and traffic states; hospital and ambulance state changes use the hospital workflow endpoints. Police attempts to change hospital or ambulance state return HTTP 403. Repeating a state does not create duplicate timeline events. Police response moves a non-resolved incident to `RESPONDING`; resolution sets `RESOLVED`.
 
 ## Database and development
 
-SQLAlchemy creates the database tables at app startup for both SQLite and PostgreSQL. The incident table stores `vehicles` as JSON; `incident_events` stores each state change. Existing prototype SQLite databases receive the nullable `reporter_id` column when the app initializes. This demo uses automatic table creation and a small additive compatibility update; it does not use a migration framework. Response workflows are simulated and are not connected to emergency dispatch systems.
+SQLAlchemy creates the database tables at app startup for both SQLite and PostgreSQL. The incident table stores `vehicles` as JSON; `incident_events` stores each state change and optional actor role/ID. Existing prototype databases receive nullable hospital assignment columns, hospital account activity state, timeline actor fields, and the reporter relationship compatibility update at startup. This demo uses automatic table creation and additive compatibility updates; it does not use a migration framework. Response workflows are simulated and are not connected to emergency dispatch systems.
 
 Run the test suite from `backend`:
 
@@ -219,4 +252,4 @@ Run the test suite from `backend`:
 pytest
 ```
 
-The tests exercise health, incident CRUD and filters, each response workflow, combined and voice updates, validation, timeline deduplication, facility lookup, and resolution.
+The tests exercise health, incident CRUD and filters, authorization across all roles, hospital assignment and isolation, hospital and ambulance transitions, admin hospital management, reporter privacy, database compatibility, analysis, and existing response workflows.

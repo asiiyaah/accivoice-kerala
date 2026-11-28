@@ -47,6 +47,8 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
             detail="Invalid email or password",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    if not user.is_active or (user.role == "HOSPITAL" and (user.hospital is None or not user.hospital.active)):
+        raise HTTPException(status_code=403, detail="This account is inactive")
     return TokenResponse(access_token=create_access_token(user.id), user=user)
 
 

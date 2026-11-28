@@ -65,16 +65,12 @@ def update_police(incident_id: str, payload: StatusUpdate, db: Session = Depends
 
 @router.post("/incidents/{incident_id}/ambulance", response_model=IncidentOut)
 def update_ambulance(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
-    incident = get_incident(db, incident_id)
-    apply_response_updates(db, incident, {"ambulance_status": payload.status}, payload.message)
-    return get_incident(db, incident_id)
+    raise HTTPException(status_code=403, detail="Ambulance response is managed by the assigned hospital")
 
 
 @router.post("/incidents/{incident_id}/hospital", response_model=IncidentOut)
 def update_hospital(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
-    incident = get_incident(db, incident_id)
-    apply_response_updates(db, incident, {"hospital_status": payload.status}, payload.message, payload.hospital_name)
-    return get_incident(db, incident_id)
+    raise HTTPException(status_code=403, detail="Hospital response is managed by the assigned hospital")
 
 
 @router.post("/incidents/{incident_id}/traffic", response_model=IncidentOut)
@@ -86,6 +82,8 @@ def update_traffic(incident_id: str, payload: StatusUpdate, db: Session = Depend
 
 @router.patch("/incidents/{incident_id}/response", response_model=IncidentOut)
 def update_response(incident_id: str, payload: ResponseUpdate, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
+    if payload.ambulance_status is not None or payload.hospital_status is not None:
+        raise HTTPException(status_code=403, detail="Hospital and ambulance response is managed by the assigned hospital")
     incident = get_incident(db, incident_id)
     apply_response_updates(
         db, incident,
@@ -97,6 +95,8 @@ def update_response(incident_id: str, payload: ResponseUpdate, db: Session = Dep
 
 @router.post("/incidents/{incident_id}/voice-update", response_model=IncidentOut)
 def voice_update(incident_id: str, payload: VoiceUpdate, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
+    if payload.ambulance_status is not None or payload.hospital_status is not None:
+        raise HTTPException(status_code=403, detail="Hospital and ambulance response is managed by the assigned hospital")
     incident = get_incident(db, incident_id)
     updates = {key: value for key, value in payload.model_dump().items() if key.endswith("_status")}
     message = payload.message or payload.transcript or "Officer voice update received"

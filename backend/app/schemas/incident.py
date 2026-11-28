@@ -8,7 +8,7 @@ Priority = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
 IncidentStatus = Literal["REPORTED", "CONFIRMED", "RESPONDING", "RESOLVED"]
 PoliceStatus = Literal["PENDING", "DISPATCHED", "ARRIVED"]
 AmbulanceStatus = Literal["NOT_REQUIRED", "REQUESTED", "DISPATCHED", "EN_ROUTE", "ARRIVED"]
-HospitalStatus = Literal["NOT_REQUIRED", "NOTIFIED", "ACCEPTED"]
+HospitalStatus = Literal["NOT_REQUIRED", "NOTIFIED", "ACCEPTED", "DECLINED"]
 TrafficStatus = Literal["NORMAL", "BLOCKED", "DIVERSION_INITIATED"]
 
 
