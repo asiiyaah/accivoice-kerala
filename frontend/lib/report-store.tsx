@@ -8,9 +8,11 @@ export interface ReportState {
   transcript: string;
   analysis: AccidentAnalysis | null;
   incidentId: string | null;
+  /** Device position, if the witness shared it. */
+  coords: [number, number] | null;
 }
 
-const EMPTY: ReportState = { transcript: "", analysis: null, incidentId: null };
+const EMPTY: ReportState = { transcript: "", analysis: null, incidentId: null, coords: null };
 const KEY = "accivoice.report";
 
 interface ReportContextValue {
@@ -44,7 +46,8 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
     (patch: Partial<ReportState>) => setReport((r) => ({ ...r, ...patch })),
     [],
   );
-  const reset = useCallback(() => setReport(EMPTY), []);
+  // Keep the device location across reports — it rarely changes mid-session.
+  const reset = useCallback(() => setReport((r) => ({ ...EMPTY, coords: r.coords })), []);
 
   return (
     <ReportContext.Provider value={{ report, ready, update, reset }}>

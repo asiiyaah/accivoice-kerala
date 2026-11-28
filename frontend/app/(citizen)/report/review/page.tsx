@@ -55,7 +55,12 @@ export default function Review() {
     setBusy("submit");
     setError(null);
     try {
-      const incident = await createIncident({ ...analysis, transcript: report.transcript });
+      const incident = await createIncident({
+        ...analysis,
+        transcript: report.transcript,
+        latitude: report.coords?.[0] ?? null,
+        longitude: report.coords?.[1] ?? null,
+      });
       update({ incidentId: incident.id });
       router.push("/report/submitted");
     } catch (e) {

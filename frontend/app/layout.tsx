@@ -21,12 +21,8 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className={`${anek.variable} ${body.variable} ${mono.variable}`}>
-      <body className="grain min-h-dvh bg-paper font-sans text-ink antialiased">
-        <ReportProvider>
-          <div className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-6 pt-4">
-            {children}
-          </div>
-        </ReportProvider>
+      <body className="min-h-dvh bg-paper font-sans text-ink antialiased">
+        <ReportProvider>{children}</ReportProvider>
       </body>
     </html>
   );

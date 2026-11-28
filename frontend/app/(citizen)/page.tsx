@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Icon from "@/components/Icon";
+import LocationChip from "@/components/LocationChip";
 import { Brand } from "@/components/ReportHeader";
 import { USE_MOCK } from "@/lib/api";
 import { useReport } from "@/lib/report-store";
@@ -42,9 +43,12 @@ export default function Home() {
           Saw an accident? <span className="text-ink">Just say what you see.</span> We&apos;ll get the
           right help moving.
         </h1>
+        <div className="mt-4">
+          <LocationChip />
+        </div>
       </section>
 
-      <section className="relative my-10 flex flex-1 items-center justify-center">
+      <section className="relative my-8 flex flex-1 items-center justify-center">
         <span className="absolute h-64 w-64 animate-ring rounded-full border-2 border-signal/40" aria-hidden />
         <span
           className="absolute h-64 w-64 animate-ring rounded-full border-2 border-signal/40 [animation-delay:-1.2s]"

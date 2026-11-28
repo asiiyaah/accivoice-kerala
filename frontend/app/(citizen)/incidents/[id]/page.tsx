@@ -26,6 +26,7 @@ export default function IncidentStatus() {
   const { id } = useParams<{ id: string }>();
   const [incident, setIncident] = useState<Incident | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [lastChecked, setLastChecked] = useState<number | null>(null);
   const elapsed = useElapsed(incident?.created_at);
 
   useEffect(() => {
@@ -37,6 +38,7 @@ export default function IncidentStatus() {
         if (!alive) return;
         setIncident(data);
         setError(null);
+        setLastChecked(Date.now());
         if (data.status !== "RESOLVED") timer = setTimeout(poll, POLL_MS);
       } catch (e) {
         if (!alive) return;
@@ -70,7 +72,7 @@ export default function IncidentStatus() {
   const headline = resolved
     ? "Resolved"
     : incident.status === "REPORTED"
-      ? "Alerting responders"
+      ? "Waiting for control room"
       : "Help is on the way";
 
   return (
@@ -135,7 +137,15 @@ export default function IncidentStatus() {
         <AccidentSummary data={incident} title="Confirmed by you" />
       </section>
 
-      {error && <p className="text-center text-xs font-semibold text-ink-3">Connection issue — retrying…</p>}
+      <p className="text-center text-xs text-ink-3">
+        {error ? (
+          <span className="font-semibold text-signal">Connection issue — retrying… If someone is in danger, call 112.</span>
+        ) : (
+          <>Updates automatically · last checked {lastChecked ? new Date(lastChecked).toLocaleTimeString([], { hour: "numeric", minute: "2-digit", second: "2-digit" }) : "—"}</>
+        )}
+        <br />
+        Prototype — responses are simulated. No real emergency service is contacted.
+      </p>
     </main>
   );
 }

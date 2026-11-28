@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Icon, { type IconName } from "@/components/Icon";
 import ReportHeader from "@/components/ReportHeader";
+import { getIncident } from "@/lib/api";
+import { statusLabel } from "@/lib/format";
 import { useReport } from "@/lib/report-store";
+import type { Incident } from "@/types/incident";
 
 export default function Submitted() {
   const router = useRouter();
@@ -15,15 +18,23 @@ export default function Submitted() {
     if (ready && !report.incidentId) router.replace("/");
   }, [ready, report.incidentId, router]);
 
+  // Show what the backend actually recorded — never assume a dispatch happened.
+  const [incident, setIncident] = useState<Incident | null>(null);
+  useEffect(() => {
+    if (report.incidentId) getIncident(report.incidentId).then(setIncident).catch(() => {});
+  }, [report.incidentId]);
+
   if (!ready || !report.incidentId) return null;
   const a = report.analysis;
 
-  const alerted: { icon: IconName; t: string }[] = [
-    { icon: "police", t: "Police are being alerted" },
-    ...(a?.injury_reported ? [{ icon: "ambulance" as const, t: "Ambulance requested" }] : []),
-    ...(a?.injury_reported ? [{ icon: "hospital" as const, t: "Nearby hospital will be notified" }] : []),
-    ...(a?.road_blocked ? [{ icon: "traffic" as const, t: "Traffic response flagged" }] : []),
-  ];
+  const rows: { icon: IconName; t: string; s: string }[] = incident
+    ? [
+        { icon: "police", t: "Police", s: incident.police_status },
+        { icon: "ambulance", t: "Ambulance", s: incident.ambulance_status },
+        { icon: "hospital", t: "Hospital", s: incident.hospital_status },
+        { icon: "traffic", t: "Traffic", s: incident.traffic_status },
+      ].filter((r) => r.s !== "NOT_REQUIRED" || r.icon === "hospital" && incident.injury_reported) as { icon: IconName; t: string; s: string }[]
+    : [];
 
   return (
     <main className="flex flex-1 flex-col">
@@ -51,15 +62,29 @@ export default function Submitted() {
           </div>
           <div className="h-3 bg-[radial-gradient(circle_at_6px_50%,var(--color-paper)_5px,transparent_5.5px)] bg-[length:16px_12px] bg-repeat-x" aria-hidden />
           <ul className="space-y-3 px-5 pb-5 pt-4">
-            {alerted.map((x, i) => (
-              <li key={x.t} className="flex animate-rise items-center gap-3 text-sm" style={{ animationDelay: `${0.25 + i * 0.12}s` }}>
+            <li className="flex animate-rise items-center gap-3 text-sm">
+              <span className="grid h-8 w-8 place-items-center rounded-lg bg-go text-white">
+                <Icon name="check" className="h-4 w-4" strokeWidth={2.6} />
+              </span>
+              <span className="flex-1">Incident registered</span>
+              <span className="text-xs font-bold text-emerald-300">Done</span>
+            </li>
+            {rows.map((x, i) => (
+              <li key={x.t} className="flex animate-rise items-center gap-3 text-sm" style={{ animationDelay: `${0.2 + i * 0.1}s` }}>
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/10">
                   <Icon name={x.icon} className="h-4 w-4" />
                 </span>
-                {x.t}
+                <span className="flex-1">{x.t}</span>
+                <span className="text-xs font-bold text-hazard">
+                  {x.s === "PENDING" || x.s === "NOT_REQUIRED" ? "Waiting" : statusLabel(x.s)}
+                </span>
               </li>
             ))}
+            {!incident && <li className="text-xs text-white/40">Checking response status…</li>}
           </ul>
+          <p className="border-t border-white/10 px-5 py-3 text-[11px] text-white/40">
+            Prototype — responses are simulated. No real emergency service is contacted.
+          </p>
         </article>
 
         {a?.injury_reported && (
