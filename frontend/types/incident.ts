@@ -1,4 +1,4 @@
-export type Priority = "CRITICAL" | "HIGH" | "MEDIUM";
+export type Priority = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
 
 export type IncidentStatus = "REPORTED" | "CONFIRMED" | "RESPONDING" | "RESOLVED";
 
@@ -13,7 +13,11 @@ export type AmbulanceStatus =
 
 export type HospitalStatus = "NOT_REQUIRED" | "NOTIFIED" | "ACCEPTED";
 
-export type TrafficStatus = "NOT_REQUIRED" | "PENDING" | "DIVERSION_INITIATED" | "CLEARED";
+/**
+ * Backend values are NORMAL | BLOCKED | DIVERSION_INITIATED. The frontend adds
+ * NOT_REQUIRED for "no blockage was ever reported" (see normalizeIncident in lib/api).
+ */
+export type TrafficStatus = "NOT_REQUIRED" | "BLOCKED" | "DIVERSION_INITIATED" | "NORMAL";
 
 /** Output of POST /api/analyze — what the AI understood from the transcript. */
 export interface AccidentAnalysis {
@@ -29,6 +33,7 @@ export interface TimelineEvent {
   time: string; // ISO timestamp
   event: string;
   actor?: string; // e.g. "Witness", "Control room", "Officer (voice)"
+  code?: string; // backend event code, e.g. "POLICE_STATUS_UPDATED"
 }
 
 /** Shared incident object (matches the backend data contract in README). */
@@ -95,3 +100,5 @@ export interface Facility {
   latitude: number;
   longitude: number;
 }
+
+export type NearbyFacility = Facility & { distance: number };

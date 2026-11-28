@@ -4,13 +4,15 @@ import "leaflet/dist/leaflet.css";
 import L from "leaflet";
 import { useEffect } from "react";
 import { MapContainer, Marker, TileLayer, Tooltip, useMap } from "react-leaflet";
-import { FACILITIES, KOCHI_CENTER } from "@/lib/geo";
+import { KOCHI_CENTER } from "@/lib/geo";
+import { useFacilities } from "@/lib/hooks";
 import type { Facility, Incident, Priority } from "@/types/incident";
 
 const PRIORITY_COLOR: Record<Priority, string> = {
   CRITICAL: "#a855f7",
   HIGH: "#e2321f",
   MEDIUM: "#f3b10a",
+  LOW: "#9ca3af",
 };
 
 function incidentIcon(i: Incident, selected: boolean) {
@@ -73,9 +75,8 @@ export default function IncidentMap({
 }) {
   const located = incidents.filter((i) => i.latitude != null && i.longitude != null);
   const points = located.map((i) => [i.latitude!, i.longitude!] as [number, number]);
-  const facilities = showFacilities
-    ? FACILITIES.filter((f) => !facilityTypes || facilityTypes.includes(f.type))
-    : [];
+  const all = useFacilities();
+  const facilities = showFacilities ? all.filter((f) => !facilityTypes || facilityTypes.includes(f.type)) : [];
 
   return (
     <MapContainer

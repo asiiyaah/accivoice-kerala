@@ -10,6 +10,7 @@ const PRIORITY: Record<Priority, { cls: string; mark: string }> = {
   CRITICAL: { cls: "bg-purple-500/15 text-purple-300 ring-purple-400/40", mark: "▲▲" },
   HIGH: { cls: "bg-signal/15 text-red-300 ring-signal/40", mark: "▲" },
   MEDIUM: { cls: "bg-hazard/15 text-hazard ring-hazard/40", mark: "●" },
+  LOW: { cls: "bg-white/5 text-white/60 ring-white/20", mark: "○" },
 };
 
 export function PriorityTag({ priority, resolved }: { priority: Priority; resolved?: boolean }) {
@@ -29,8 +30,8 @@ export function PriorityTag({ priority, resolved }: { priority: Priority; resolv
 /** Tone for any response status. */
 export function statusTone(s: string): "off" | "wait" | "move" | "done" {
   if (s === "NOT_REQUIRED") return "off";
-  if (["ARRIVED", "ACCEPTED", "CLEARED", "RESOLVED"].includes(s)) return "done";
-  if (["PENDING", "REQUESTED", "REPORTED"].includes(s)) return "wait";
+  if (["ARRIVED", "ACCEPTED", "NORMAL", "RESOLVED"].includes(s)) return "done";
+  if (["PENDING", "REQUESTED", "REPORTED", "BLOCKED"].includes(s)) return "wait";
   return "move";
 }
 

@@ -36,7 +36,10 @@ export default function CommandView() {
     [setData],
   );
 
-  const act = useCallback((patch: ResponseUpdate) => run(() => updateResponse(id, patch)), [id, run]);
+  const act = useCallback(
+    (patch: ResponseUpdate) => run(() => updateResponse(id, patch, incident)),
+    [id, run, incident],
+  );
 
   if (!incident) {
     return (

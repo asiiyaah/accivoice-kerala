@@ -1,8 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getIncident, listIncidents } from "./api";
-import type { Incident } from "@/types/incident";
+import { allFacilities, getIncident, listIncidents, nearbyFacilities } from "./api";
+import type { Facility, FacilityType, Incident, NearbyFacility } from "@/types/incident";
 
 const POLL_MS = 3000;
 
@@ -54,3 +54,29 @@ export function useNow(ms = 1000) {
 }
 
 export const isActive = (i: Incident) => i.status !== "RESOLVED";
+
+/** All facilities (for map markers); loaded once. */
+export function useFacilities() {
+  const [data, setData] = useState<Facility[]>([]);
+  useEffect(() => {
+    allFacilities().then(setData).catch(() => setData([]));
+  }, []);
+  return data;
+}
+
+/** Nearest facilities of one type to a point; reloads when the point changes. */
+export function useNearby(point: [number, number] | null, type: FacilityType, limit = 3) {
+  const [data, setData] = useState<NearbyFacility[] | null>(null);
+  const key = point ? point.join() : "";
+  useEffect(() => {
+    if (!point) return setData([]);
+    let alive = true;
+    nearbyFacilities(point, type, limit)
+      .then((d) => alive && setData(d))
+      .catch(() => alive && setData([]));
+    return () => {
+      alive = false;
+    };
+  }, [key, type, limit]); // eslint-disable-line react-hooks/exhaustive-deps
+  return data;
+}

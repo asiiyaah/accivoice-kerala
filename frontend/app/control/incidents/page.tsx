@@ -9,8 +9,8 @@ import { isActive, useIncidents, useNow } from "@/lib/hooks";
 import type { Incident, Priority } from "@/types/incident";
 
 type View = "active" | "resolved" | "all";
-const PRIORITIES: (Priority | "ALL")[] = ["ALL", "CRITICAL", "HIGH", "MEDIUM"];
-const RANK: Record<Priority, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2 };
+const PRIORITIES: (Priority | "ALL")[] = ["ALL", "CRITICAL", "HIGH", "MEDIUM", "LOW"];
+const RANK: Record<Priority, number> = { CRITICAL: 0, HIGH: 1, MEDIUM: 2, LOW: 3 };
 
 export default function IncidentsPage() {
   return (
@@ -113,7 +113,7 @@ function IncidentList() {
               ) : (
                 rows.map((i) => {
                   const resolved = !isActive(i);
-                  const urgent = !resolved && i.priority !== "MEDIUM";
+                  const urgent = !resolved && (i.priority === "HIGH" || i.priority === "CRITICAL");
                   return (
                     <tr
                       key={i.id}
@@ -222,7 +222,7 @@ function MobileCards({
     <ul className="grid gap-2 sm:grid-cols-2 lg:hidden">
       {rows.map((i) => {
         const resolved = !isActive(i);
-        const urgent = !resolved && i.priority !== "MEDIUM";
+        const urgent = !resolved && (i.priority === "HIGH" || i.priority === "CRITICAL");
         return (
           <li key={i.id}>
             <Link

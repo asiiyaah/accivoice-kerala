@@ -6,10 +6,10 @@ export const STAGES = {
   police: ["PENDING", "DISPATCHED", "ARRIVED"],
   ambulance: ["REQUESTED", "DISPATCHED", "EN_ROUTE", "ARRIVED"],
   hospital: ["PENDING", "NOTIFIED", "ACCEPTED"],
-  traffic: ["PENDING", "DIVERSION_INITIATED", "CLEARED"],
+  traffic: ["BLOCKED", "DIVERSION_INITIATED", "NORMAL"],
 } as const;
 
-const DONE = new Set(["ARRIVED", "ACCEPTED", "CLEARED"]);
+const DONE = new Set(["ARRIVED", "ACCEPTED", "NORMAL"]);
 
 export default function ServiceTracker({
   icon,
@@ -33,7 +33,15 @@ export default function ServiceTracker({
   const done = DONE.has(effective);
   const moving = !off && !done && idx > 0;
 
-  const label = off ? "Not needed" : effective === "PENDING" ? "Waiting" : statusLabel(effective);
+  const label = off
+    ? "Not needed"
+    : effective === "PENDING"
+      ? "Waiting"
+      : effective === "BLOCKED"
+        ? "Road blocked"
+        : effective === "NORMAL"
+          ? "Traffic normal"
+          : statusLabel(effective);
   const tone = off ? "text-ink-3" : done ? "text-go" : moving ? "text-move" : "text-ink-2";
   const fill = done ? "bg-go" : "bg-move";
 

@@ -3,7 +3,8 @@
 import { useState } from "react";
 import Icon, { type IconName } from "@/components/Icon";
 import { STAGES } from "@/components/ServiceTracker";
-import { coordsFor, nearby } from "@/lib/geo";
+import { coordsFor } from "@/lib/geo";
+import { useNearby } from "@/lib/hooks";
 import { statusLabel } from "@/lib/format";
 import type { Incident, ResponseUpdate } from "@/types/incident";
 import { StatusText, statusTone } from "./ui";
@@ -119,7 +120,7 @@ const eta = (km: number) => `${Math.max(3, Math.round((km / 35) * 60 + 2))} min`
 
 function PolicePanel({ incident, act, disabled, point }: PanelProps) {
   const s = incident.police_status;
-  const station = point ? nearby(point, "police", 1)[0] : null;
+  const station = useNearby(point, "police", 1)?.[0] ?? null;
   return (
     <div className="space-y-5">
       <Stepper stages={STAGES.police} status={s} />
@@ -154,7 +155,7 @@ function PolicePanel({ incident, act, disabled, point }: PanelProps) {
 
 function AmbulancePanel({ incident, act, disabled, point }: PanelProps) {
   const s = incident.ambulance_status;
-  const units = point ? nearby(point, "ambulance", 3) : [];
+  const units = useNearby(point, "ambulance", 3) ?? [];
   return (
     <div className="space-y-5">
       {s === "NOT_REQUIRED" ? (
@@ -219,7 +220,7 @@ function AmbulancePanel({ incident, act, disabled, point }: PanelProps) {
 function HospitalPanel({ incident, act, disabled, point }: PanelProps) {
   const s = incident.hospital_status;
   const pending = s === "NOT_REQUIRED" || s === "PENDING";
-  const hospitals = point ? nearby(point, "hospital", 3) : [];
+  const hospitals = useNearby(point, "hospital", 3) ?? [];
   return (
     <div className="space-y-5">
       <Stepper stages={STAGES.hospital} status={pending ? "PENDING" : s} />
@@ -271,7 +272,7 @@ function TrafficPanel({ incident, act, disabled }: PanelProps) {
       {s === "NOT_REQUIRED" ? (
         <>
           <Note>The witness did not report a road blockage.</Note>
-          <ActionButton disabled={disabled} onClick={() => act({ traffic_status: "PENDING" })}>
+          <ActionButton disabled={disabled} onClick={() => act({ traffic_status: "BLOCKED" })}>
             Mark road blocked
           </ActionButton>
         </>
@@ -279,17 +280,17 @@ function TrafficPanel({ incident, act, disabled }: PanelProps) {
         <>
           <Stepper stages={STAGES.traffic} status={s} />
           <div className="flex gap-2">
-            {s === "PENDING" && (
+            {s === "BLOCKED" && (
               <ActionButton disabled={disabled} onClick={() => act({ traffic_status: "DIVERSION_INITIATED" })}>
                 Initiate diversion
               </ActionButton>
             )}
             {s === "DIVERSION_INITIATED" && (
-              <ActionButton disabled={disabled} onClick={() => act({ traffic_status: "CLEARED" })}>
+              <ActionButton disabled={disabled} onClick={() => act({ traffic_status: "NORMAL" })}>
                 Mark traffic normal
               </ActionButton>
             )}
-            {s === "CLEARED" && <Note>Road cleared and traffic is normal.</Note>}
+            {s === "NORMAL" && <Note>Road cleared and traffic is normal.</Note>}
           </div>
         </>
       )}

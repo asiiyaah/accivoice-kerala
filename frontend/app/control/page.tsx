@@ -6,9 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import LiveMap from "@/components/control/Map";
 import { PageHeader, Panel, PriorityTag, ResponseStrip } from "@/components/control/ui";
-import { FACILITIES } from "@/lib/geo";
 import { cap, timeAgo } from "@/lib/format";
-import { isActive, useIncidents, useNow } from "@/lib/hooks";
+import { isActive, useFacilities, useIncidents, useNow } from "@/lib/hooks";
 import type { Incident } from "@/types/incident";
 
 export default function Overview() {
@@ -16,15 +15,16 @@ export default function Overview() {
   const { data, error, updatedAt } = useIncidents();
   const now = useNow(15000);
   const fresh = useNewIncidentAlert(data);
+  const facilities = useFacilities();
 
   const incidents = data ?? [];
   const active = incidents.filter(isActive);
-  const urgent = active.filter((i) => i.priority !== "MEDIUM");
+  const urgent = active.filter((i) => (i.priority === "HIGH" || i.priority === "CRITICAL"));
   const awaiting = active.filter((i) => i.police_status === "PENDING");
   const busyUnits = new Set(
     active.filter((i) => i.ambulance_status !== "ARRIVED").map((i) => i.selected_ambulance).filter(Boolean),
   );
-  const units = FACILITIES.filter((f) => f.type === "ambulance");
+  const units = facilities.filter((f) => f.type === "ambulance");
   const today = new Date().toDateString();
   const resolvedToday = incidents.filter((i) => i.status === "RESOLVED" && new Date(i.updated_at).toDateString() === today);
 

@@ -97,7 +97,7 @@ export async function mockAnalyze(transcript: string): Promise<AccidentAnalysis>
 // Persisted in localStorage so the witness view and the control room (two tabs in
 // the same browser) share one simulated backend. Nothing here contacts real services.
 
-const STORE_KEY = "accivoice.mock.incidents.v2";
+const STORE_KEY = "accivoice.mock.incidents.v3";
 
 function load(): Record<string, Incident> {
   if (typeof window === "undefined") return {};
@@ -227,7 +227,7 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
     police_status: "PENDING",
     ambulance_status: body.injury_reported ? "REQUESTED" : "NOT_REQUIRED",
     hospital_status: "NOT_REQUIRED",
-    traffic_status: body.road_blocked ? "PENDING" : "NOT_REQUIRED",
+    traffic_status: body.road_blocked ? "BLOCKED" : "NOT_REQUIRED",
     selected_hospital: null,
     selected_ambulance: null,
     timeline: [
@@ -275,9 +275,9 @@ function describe(field: keyof ResponseUpdate, value: string, inc: Incident): st
     case "traffic_status":
       return (
         {
-          PENDING: "Traffic intervention flagged",
+          BLOCKED: "Road blockage confirmed",
           DIVERSION_INITIATED: "Traffic diversion initiated",
-          CLEARED: "Road cleared — traffic normal",
+          NORMAL: "Road cleared — traffic normal",
         }[value] ?? null
       );
     default:
@@ -339,7 +339,7 @@ export function parseVoiceUpdate(transcript: string): ResponseUpdate {
       else if (/(notif|inform|alert|called)/.test(s)) out.hospital_status = "NOTIFIED";
     }
     if (/(traffic|road|diver)/.test(s)) {
-      if (/(clear|normal|open|resum)/.test(s)) out.traffic_status = "CLEARED";
+      if (/(clear|normal|open|resum)/.test(s)) out.traffic_status = "NORMAL";
       else if (/(divert|diversion)/.test(s)) out.traffic_status = "DIVERSION_INITIATED";
     }
   }

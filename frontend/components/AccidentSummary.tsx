@@ -5,6 +5,7 @@ const PRIORITY: Record<Priority, { cls: string; label: string }> = {
   CRITICAL: { cls: "bg-ink text-hazard", label: "Critical" },
   HIGH: { cls: "bg-signal text-white", label: "High" },
   MEDIUM: { cls: "bg-hazard text-ink", label: "Medium" },
+  LOW: { cls: "bg-paper-2 text-ink-2", label: "Low" },
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
