@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { allFacilities, getIncident, listIncidents, nearbyFacilities } from "./api";
+import { useAuth } from "./auth";
 import type { Facility, FacilityType, Incident, NearbyFacility } from "@/types/incident";
 
 const POLL_MS = 3000;
@@ -79,4 +80,15 @@ export function useNearby(point: [number, number] | null, type: FacilityType, li
     };
   }, [key, type, limit]); // eslint-disable-line react-hooks/exhaustive-deps
   return data;
+}
+
+/** The signed-in hospital operator's hospital (name + coordinates from facility data). */
+export function useMyHospital() {
+  const { user } = useAuth();
+  const facilities = useFacilities();
+  const me = facilities.find((f) => f.type === "hospital" && f.name === user?.hospitalName);
+  return {
+    name: user?.hospitalName ?? "",
+    point: me ? ([me.latitude, me.longitude] as [number, number]) : null,
+  };
 }

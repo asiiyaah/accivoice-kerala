@@ -118,7 +118,8 @@ function normalizeIncident(b: BackendIncident): Incident {
     ...b,
     priority: PRIORITIES.includes(b.priority) ? b.priority : "MEDIUM",
     traffic_status,
-    selected_hospital: hospitalMsg ? hospitalMsg.split(HOSPITAL_SEP)[0] : null,
+    selected_hospital:
+      b.hospital_status !== "NOT_REQUIRED" && hospitalMsg ? hospitalMsg.split(HOSPITAL_SEP)[0] : null,
     selected_ambulance: ambulanceMsg ? ambulanceMsg.replace(AMBULANCE_DISPATCHED, "") : null,
     timeline,
     created_at: utc(b.created_at),
@@ -130,7 +131,11 @@ function normalizeIncident(b: BackendIncident): Incident {
 const ACTION_MESSAGE: Record<string, Record<string, string>> = {
   police_status: { DISPATCHED: "Police dispatched", ARRIVED: "Police arrived at scene" },
   ambulance_status: { REQUESTED: "Ambulance requested", EN_ROUTE: "Ambulance en route", ARRIVED: "Ambulance arrived at scene" },
-  hospital_status: { NOTIFIED: "Notified of incoming patient", ACCEPTED: "Accepted patient" },
+  hospital_status: {
+    NOTIFIED: "Notified of incoming patient",
+    ACCEPTED: "Accepted patient",
+    NOT_REQUIRED: "Declined — unable to receive patient",
+  },
   traffic_status: {
     BLOCKED: "Road blockage confirmed",
     DIVERSION_INITIATED: "Traffic diversion initiated",
@@ -157,7 +162,7 @@ function toBackendPatch(patch: ResponseUpdate, current?: Incident | null) {
       body.message = ACTION_MESSAGE[f][v];
     }
   }
-  const hospital = patch.selected_hospital ?? current?.selected_hospital;
+  const hospital = patch.selected_hospital || current?.selected_hospital;
   if (body.hospital_status && hospital) body.hospital_name = hospital;
   return body;
 }
@@ -270,8 +275,13 @@ export async function listIncidents(): Promise<Incident[]> {
 }
 
 /** PATCH /api/incidents/{id}/response — set any response status / selected unit. */
-export async function updateResponse(id: string, patch: ResponseUpdate, current?: Incident | null): Promise<Incident> {
-  if (USE_MOCK) return mockUpdateResponse(id, patch);
+export async function updateResponse(
+  id: string,
+  patch: ResponseUpdate,
+  current?: Incident | null,
+  actor = "Control room",
+): Promise<Incident> {
+  if (USE_MOCK) return mockUpdateResponse(id, patch, actor);
   const b = await request<BackendIncident>(`/api/incidents/${encodeURIComponent(id)}/response`, {
     method: "PATCH",
     body: JSON.stringify(toBackendPatch(patch, current)),

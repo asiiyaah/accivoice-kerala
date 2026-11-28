@@ -273,6 +273,7 @@ function describe(field: keyof ResponseUpdate, value: string, inc: Incident): st
         {
           NOTIFIED: `${inc.selected_hospital ?? "Hospital"} notified`,
           ACCEPTED: `${inc.selected_hospital ?? "Hospital"} accepted patient`,
+          NOT_REQUIRED: "Hospital declined — unable to receive patient",
         }[value] ?? null
       );
     case "traffic_status":

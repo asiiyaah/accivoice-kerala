@@ -7,6 +7,7 @@
  * Swap the functions in `authApi` for real calls when the backend adds auth.
  */
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { USE_MOCK } from "./api";
 
 export type Role = "reporter" | "police" | "hospital" | "admin";
 
@@ -25,7 +26,8 @@ interface StoredUser extends User {
   password: string;
 }
 
-const USERS_KEY = "accivoice.mock.users.v1";
+// Separate stores for mock vs live data so the demo hospital matches that dataset.
+const USERS_KEY = `accivoice.mock.users.v2.${USE_MOCK ? "mock" : "live"}`;
 const SESSION_KEY = "accivoice.session.v1";
 
 export const DEMO_PASSWORD = "demo123";
@@ -39,8 +41,9 @@ const SEED: StoredUser[] = [
     name: "Emergency Desk",
     email: "hospital@demo.in",
     password: DEMO_PASSWORD,
-    hospitalId: "H001",
-    hospitalName: "City Hospital",
+    // Must match a hospital name in the active facility data (mock list or backend list).
+    hospitalId: USE_MOCK ? "H001" : "HOSP-006",
+    hospitalName: USE_MOCK ? "City Hospital" : "Sunrise Hospital, Kakkanad",
   },
   { id: "u-admin", role: "admin", name: "System Admin", email: "admin@demo.in", password: DEMO_PASSWORD },
 ];

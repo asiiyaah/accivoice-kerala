@@ -63,7 +63,7 @@ export default function ResponsePanels({ incident, act, busy }: { incident: Inci
 
 type PanelProps = { incident: Incident; act: Act; disabled: boolean; point: [number, number] | null };
 
-function Stepper({ stages, status }: { stages: readonly string[]; status: string }) {
+export function Stepper({ stages, status }: { stages: readonly string[]; status: string }) {
   const idx = stages.indexOf(status);
   return (
     <ol className="flex items-center gap-1.5">
@@ -87,7 +87,7 @@ function Stepper({ stages, status }: { stages: readonly string[]; status: string
   );
 }
 
-function ActionButton({
+export function ActionButton({
   children,
   onClick,
   disabled,
@@ -112,11 +112,11 @@ function ActionButton({
   );
 }
 
-function Note({ children }: { children: React.ReactNode }) {
+export function Note({ children }: { children: React.ReactNode }) {
   return <p className="rounded-xl bg-white/[0.03] p-3 text-xs leading-relaxed text-white/55">{children}</p>;
 }
 
-const eta = (km: number) => `${Math.max(3, Math.round((km / 35) * 60 + 2))} min`;
+export const eta = (km: number) => `${Math.max(3, Math.round((km / 35) * 60 + 2))} min`;
 
 function PolicePanel({ incident, act, disabled, point }: PanelProps) {
   const s = incident.police_status;
