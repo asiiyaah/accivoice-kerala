@@ -57,7 +57,7 @@ export default function CommandView() {
       <PageHeader
         eyebrow={<Back />}
         title={
-          <span className="flex items-center gap-3">
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
             <span className="font-mono text-hazard">{incident.id}</span>
             <PriorityTag priority={incident.priority} resolved={resolved} />
             <span
@@ -99,7 +99,7 @@ export default function CommandView() {
         }
       />
 
-      <div className="px-8 pb-10 pt-5">
+      <div className="px-4 pb-10 pt-5 md:px-8">
         <p className="mb-5 text-sm text-white/55">
           <b className="font-display text-xl text-white">{incident.location}</b>
           <span className="mx-2">·</span>reported {clock(incident.created_at)} ({timeAgo(incident.created_at, now)})
@@ -119,7 +119,7 @@ export default function CommandView() {
 
             {!resolved && <OfficerVoiceUpdate id={id} onDone={setData} />}
 
-            <Panel title="Accident information" right={<span className="text-[11px] text-white/40">AI-extracted · confirmed by witness</span>}>
+            <Panel title="Accident information" right={<span className="hidden text-[11px] text-white/40 sm:inline">AI-extracted · confirmed by witness</span>}>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm md:grid-cols-4">
                 <Fact k="Vehicles" v={incident.vehicles.map(cap).join(" + ") || "Not mentioned"} />
                 <Fact k="Injury" v={incident.injury_reported ? "Reported" : "None reported"} alert={incident.injury_reported} />
@@ -147,7 +147,7 @@ export default function CommandView() {
           </div>
 
           <div className="space-y-6">
-            <Panel title="Location & nearby facilities" bodyClassName="h-80">
+            <Panel title="Location & nearby facilities" bodyClassName="h-64 md:h-80">
               <LiveMap incidents={[incident]} selectedId={incident.id} focus={focus} />
             </Panel>
             <Panel title="Timeline">
@@ -227,10 +227,10 @@ function OfficerVoiceUpdate({ id, onDone }: { id: string; onDone: (i: Incident) 
   }
 
   return (
-    <Panel title="Officer voice update" right={<span className="text-[11px] text-white/40">Speak or type a field update</span>}>
-      <div className="flex items-start gap-4">
+    <Panel title="Officer voice update" right={<span className="hidden text-[11px] text-white/40 sm:inline">Speak or type a field update</span>}>
+      <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
         <VoiceButton size="md" tone="dark" lang="en-IN" onTranscript={onSpeech} label="Speak update" />
-        <div className="flex-1 space-y-2">
+        <div className="w-full flex-1 space-y-2">
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}

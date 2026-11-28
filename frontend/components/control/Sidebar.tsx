@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
-import { Suspense } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Icon, { type IconName } from "@/components/Icon";
 import { USE_MOCK } from "@/lib/api";
 import { useIncidents } from "@/lib/hooks";
@@ -67,55 +67,111 @@ function Nav() {
   );
 }
 
-export default function Sidebar() {
+function Brand() {
   return (
-    <aside className="sticky top-0 flex h-dvh w-60 shrink-0 flex-col border-r border-night-line bg-[#0b0a08] px-4 py-6">
-      <Link href="/control" className="flex items-center gap-2.5 px-1">
-        <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-signal text-white">
-          <Icon name="mic" className="h-5 w-5" strokeWidth={2.2} />
-        </span>
-        <span className="leading-none">
-          <span className="block font-display text-[19px] font-bold tracking-tight">AcciVoice</span>
-          <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">Control room</span>
-        </span>
+    <Link href="/control" className="flex items-center gap-2.5 px-1">
+      <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-signal text-white">
+        <Icon name="mic" className="h-5 w-5" strokeWidth={2.2} />
+      </span>
+      <span className="leading-none">
+        <span className="block font-display text-[19px] font-bold tracking-tight">AcciVoice</span>
+        <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">Control room</span>
+      </span>
+    </Link>
+  );
+}
+
+function Footer() {
+  return (
+    <div className="mt-auto space-y-3 pt-6">
+      <Link
+        href="/"
+        target="_blank"
+        className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold text-white/60 hover:bg-white/5 hover:text-white"
+      >
+        Witness app <Icon name="arrow" className="h-4 w-4 -rotate-45" />
       </Link>
-
-      <Suspense>
-        <Nav />
-      </Suspense>
-
-      <div className="mt-auto space-y-3">
-        <Link
-          href="/"
-          target="_blank"
-          className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold text-white/60 hover:bg-white/5 hover:text-white"
-        >
-          Witness app <Icon name="arrow" className="h-4 w-4 -rotate-45" />
-        </Link>
-        <div className="overflow-hidden rounded-xl border border-hazard/30 bg-hazard/5">
-          <div className="hazard h-1.5" aria-hidden />
-          <div className="space-y-2 p-3 text-[11px] leading-relaxed text-white/60">
-            <p>
-              <b className="text-hazard">SIMULATION.</b> Prototype only — no real police, ambulance or
-              hospital is contacted.
-            </p>
-            {USE_MOCK && (
-              <button
-                type="button"
-                onClick={() => {
-                  if (confirm("Reset all demo incidents?")) {
-                    resetMockData();
-                    location.reload();
-                  }
-                }}
-                className="font-semibold text-white/70 underline underline-offset-2 hover:text-white"
-              >
-                Reset demo data
-              </button>
-            )}
-          </div>
+      <div className="overflow-hidden rounded-xl border border-hazard/30 bg-hazard/5">
+        <div className="hazard h-1.5" aria-hidden />
+        <div className="space-y-2 p-3 text-[11px] leading-relaxed text-white/60">
+          <p>
+            <b className="text-hazard">SIMULATION.</b> Prototype only — no real police, ambulance or
+            hospital is contacted.
+          </p>
+          {USE_MOCK && (
+            <button
+              type="button"
+              onClick={() => {
+                if (confirm("Reset all demo incidents?")) {
+                  resetMockData();
+                  location.reload();
+                }
+              }}
+              className="font-semibold text-white/70 underline underline-offset-2 hover:text-white"
+            >
+              Reset demo data
+            </button>
+          )}
         </div>
       </div>
-    </aside>
+    </div>
+  );
+}
+
+/** Desktop: fixed sidebar. Tablet/phone: top bar with a slide-out drawer. */
+export default function Sidebar() {
+  const [open, setOpen] = useState(false);
+  const path = usePathname();
+  useEffect(() => setOpen(false), [path]);
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  return (
+    <>
+      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-night-line bg-[#0b0a08] px-4 py-6 lg:flex">
+        <Brand />
+        <Suspense>
+          <Nav />
+        </Suspense>
+        <Footer />
+      </aside>
+
+      <div className="sticky top-0 z-[1100] flex items-center justify-between border-b border-night-line bg-[#0b0a08]/95 px-4 py-3 backdrop-blur lg:hidden">
+        <Brand />
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="Open menu"
+          aria-expanded={open}
+          className="grid h-10 w-10 place-items-center rounded-xl border border-night-line"
+        >
+          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden>
+            <path d="M4 7h16M4 12h16M4 17h16" />
+          </svg>
+        </button>
+      </div>
+
+      {open && (
+        <div className="fixed inset-0 z-[1200] lg:hidden" role="dialog" aria-modal="true" aria-label="Menu">
+          <button type="button" aria-label="Close menu" onClick={() => setOpen(false)} className="absolute inset-0 bg-black/60" />
+          <aside className="absolute inset-y-0 left-0 flex w-72 max-w-[85vw] animate-rise flex-col overflow-y-auto border-r border-night-line bg-[#0b0a08] px-4 py-6">
+            <div className="flex items-center justify-between">
+              <Brand />
+              <button type="button" onClick={() => setOpen(false)} aria-label="Close menu" className="px-2 text-2xl leading-none text-white/60">
+                ×
+              </button>
+            </div>
+            <Suspense>
+              <Nav />
+            </Suspense>
+            <Footer />
+          </aside>
+        </div>
+      )}
+    </>
   );
 }

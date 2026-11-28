@@ -6,7 +6,7 @@ export const metadata: Metadata = { title: "AcciVoice Control Room" };
 /** Desktop-first emergency operations shell. */
 export default function ControlLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="flex min-h-dvh bg-night text-white">
+    <div className="min-h-dvh bg-night text-white lg:flex">
       <Sidebar />
       <div className="min-w-0 flex-1">{children}</div>
     </div>

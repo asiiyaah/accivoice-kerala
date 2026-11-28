@@ -26,20 +26,21 @@ export default function Home() {
   return (
     <main className="flex flex-1 flex-col">
       <header className="flex items-center justify-between">
-        <Brand />
+        <span className="lg:hidden"><Brand /></span>
+        <span className="hidden text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3 lg:inline">Report an accident</span>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2">
           <span className="h-1.5 w-1.5 rounded-full bg-go" />
           {USE_MOCK ? "Demo mode" : "Live"}
         </span>
       </header>
 
-      <section className="mt-10 animate-rise">
-        <p lang="ml" className="font-display text-[44px] font-bold leading-[1.05] tracking-tight">
+      <section className="mt-10 animate-rise lg:mt-8">
+        <p lang="ml" className="font-display text-[44px] font-bold leading-[1.05] tracking-tight lg:hidden">
           അപകടം
           <br />
           കണ്ടോ?
         </p>
-        <h1 className="mt-3 max-w-[18rem] text-lg font-medium leading-snug text-ink-2">
+        <h1 className="mt-3 max-w-[18rem] text-lg font-medium leading-snug text-ink-2 lg:mt-0">
           Saw an accident? <span className="text-ink">Just say what you see.</span> We&apos;ll get the
           right help moving.
         </h1>
@@ -71,7 +72,7 @@ export default function Home() {
         </button>
       </section>
 
-      <ol className="grid grid-cols-3 gap-2">
+      <ol className="grid grid-cols-3 gap-2 lg:hidden">
         {HOW.map((h) => (
           <li key={h.n} className="rounded-xl border border-line bg-card/70 p-3">
             <p className="font-mono text-[11px] font-bold text-signal">{h.n}</p>
@@ -97,7 +98,7 @@ export default function Home() {
 
       <a
         href="tel:112"
-        className="mt-3 flex items-stretch overflow-hidden rounded-xl border border-ink/80 bg-card"
+        className="mt-3 flex lg:hidden items-stretch overflow-hidden rounded-xl border border-ink/80 bg-card"
       >
         <span className="hazard w-3 shrink-0" aria-hidden />
         <span className="flex flex-1 items-center justify-between px-4 py-3">

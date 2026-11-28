@@ -28,7 +28,7 @@ export default function ResponsePanels({ incident, act, busy }: { incident: Inci
 
   return (
     <div>
-      <div role="tablist" aria-label="Response teams" className="grid grid-cols-4 border-b border-night-line">
+      <div role="tablist" aria-label="Response teams" className="grid grid-cols-2 border-b border-night-line sm:grid-cols-4">
         {TABS.map((t) => {
           const status = String(incident[t.field]);
           const on = tab === t.key;
@@ -38,7 +38,7 @@ export default function ResponsePanels({ incident, act, busy }: { incident: Inci
               role="tab"
               aria-selected={on}
               onClick={() => setTab(t.key)}
-              className={`relative px-4 py-3.5 text-left transition ${on ? "bg-white/[0.04]" : "hover:bg-white/[0.02]"}`}
+              className={`relative px-3 py-3 text-left transition sm:px-4 sm:py-3.5 ${on ? "bg-white/[0.04]" : "hover:bg-white/[0.02]"}`}
             >
               <span className={`flex items-center gap-2 text-sm font-bold ${on ? "text-white" : "text-white/55"}`}>
                 <Icon name={t.icon} className="h-4 w-4" /> {t.label}

@@ -103,10 +103,10 @@ export function PageHeader({
   const secs = updatedAt ? Math.floor((now - updatedAt) / 1000) : null;
   const stale = secs !== null && secs > 15;
   return (
-    <header className="flex flex-wrap items-end justify-between gap-4 border-b border-night-line px-8 pb-5 pt-6">
+    <header className="flex flex-wrap items-end justify-between gap-4 border-b border-night-line px-4 pb-5 pt-5 md:px-8 md:pt-6">
       <div>
         {eyebrow && <div className="mb-1.5 text-[11px] font-bold uppercase tracking-[0.18em] text-white/40">{eyebrow}</div>}
-        <h1 className="font-display text-3xl font-bold tracking-tight">{title}</h1>
+        <h1 className="font-display text-2xl font-bold tracking-tight md:text-3xl">{title}</h1>
       </div>
       <div className="flex items-center gap-4">
         <div className="text-right text-xs">

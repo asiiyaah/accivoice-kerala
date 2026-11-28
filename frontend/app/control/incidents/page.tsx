@@ -3,10 +3,10 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
-import { PageHeader, PriorityTag, StatusText } from "@/components/control/ui";
+import { PageHeader, PriorityTag, ResponseStrip, StatusText } from "@/components/control/ui";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
 import { isActive, useIncidents, useNow } from "@/lib/hooks";
-import type { Priority } from "@/types/incident";
+import type { Incident, Priority } from "@/types/incident";
 
 type View = "active" | "resolved" | "all";
 const PRIORITIES: (Priority | "ALL")[] = ["ALL", "CRITICAL", "HIGH", "MEDIUM"];
@@ -54,7 +54,7 @@ function IncidentList() {
         error={error}
       />
 
-      <div className="px-8 py-6">
+      <div className="px-4 py-5 md:px-8 md:py-6">
         <div className="mb-4 flex flex-wrap items-center gap-3">
           <Segmented
             value={view}
@@ -70,19 +70,21 @@ function IncidentList() {
             onChange={setPriority}
             options={PRIORITIES.map((p) => [p, p === "ALL" ? "Any priority" : cap(p.toLowerCase())])}
           />
-          <label className="ml-auto flex items-center gap-2 rounded-xl border border-night-line bg-night-2 px-3 py-2 text-sm">
+          <label className="flex w-full items-center gap-2 rounded-xl border border-night-line bg-night-2 px-3 py-2 text-sm sm:ml-auto sm:w-auto">
             <span className="sr-only">Search</span>
             <input
               value={q}
               onChange={(e) => setQ(e.target.value)}
               placeholder="Search location or ID…"
-              className="w-56 bg-transparent outline-none placeholder:text-white/30"
+              className="w-full bg-transparent outline-none placeholder:text-white/30 sm:w-56"
             />
           </label>
         </div>
 
-        <div className="overflow-hidden rounded-2xl border border-night-line">
-          <table className="w-full text-left text-sm">
+        <MobileCards rows={rows} loading={data === null} error={error} view={view} now={now} />
+
+        <div className="hidden overflow-x-auto rounded-2xl border border-night-line lg:block">
+          <table className="w-full min-w-[860px] text-left text-sm">
             <thead className="bg-night-2 text-[11px] font-bold uppercase tracking-[0.12em] text-white/45">
               <tr>
                 <th className="px-4 py-3">Incident</th>
@@ -193,5 +195,60 @@ function Segmented<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+
+/** Phone/tablet layout (below lg): one tappable card per incident instead of a wide table. */
+function MobileCards({
+  rows,
+  loading,
+  error,
+  view,
+  now,
+}: {
+  rows: Incident[];
+  loading: boolean;
+  error: string | null;
+  view: View;
+  now: number;
+}) {
+  if (loading || !rows.length)
+    return (
+      <p className="rounded-2xl border border-night-line px-4 py-10 text-center text-sm text-white/40 lg:hidden">
+        {loading ? (error ?? "Loading incidents…") : view === "active" ? "No active incidents. All clear." : "No incidents match these filters."}
+      </p>
+    );
+  return (
+    <ul className="grid gap-2 sm:grid-cols-2 lg:hidden">
+      {rows.map((i) => {
+        const resolved = !isActive(i);
+        const urgent = !resolved && i.priority !== "MEDIUM";
+        return (
+          <li key={i.id}>
+            <Link
+              href={`/control/incidents/${i.id}`}
+              className={`block rounded-2xl border bg-night-2 p-4 ${urgent ? "border-signal/50" : "border-night-line"} ${resolved ? "opacity-60" : ""}`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-sm font-bold text-hazard">{i.id}</span>
+                <PriorityTag priority={i.priority} resolved={resolved} />
+              </div>
+              <p className="mt-1 font-display text-lg font-bold leading-tight">{i.location}</p>
+              <p className="text-xs text-white/50">
+                {i.vehicles.map(cap).join(" + ")}
+                {i.injury_reported && <span className="text-red-300"> · Injury</span>}
+                {i.road_blocked && " · Blocked"}
+              </p>
+              <div className="mt-3 flex items-center justify-between">
+                <ResponseStrip incident={i} />
+                <span className="text-[11px] text-white/40">
+                  {statusLabel(i.status)} · {timeAgo(i.created_at, now)}
+                </span>
+              </div>
+            </Link>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

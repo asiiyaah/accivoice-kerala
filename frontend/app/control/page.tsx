@@ -32,7 +32,7 @@ export default function Overview() {
     <>
       <PageHeader eyebrow="Ernakulam district" title="Operations overview" updatedAt={updatedAt} error={error} />
 
-      <div className="space-y-6 px-8 py-6">
+      <div className="space-y-6 px-4 py-5 md:px-8 md:py-6">
         {fresh && (
           <Link
             href={`/control/incidents/${fresh.id}`}
@@ -43,18 +43,18 @@ export default function Overview() {
             <span className="h-3 w-3 animate-pulse rounded-full bg-signal" />
             <span className="flex-1 py-4">
               <span className="block text-xs font-bold uppercase tracking-[0.16em] text-red-300">New incident</span>
-              <span className="font-display text-xl font-bold">
+              <span className="font-display text-base font-bold sm:text-xl">
                 {fresh.id} · {fresh.location}
               </span>
             </span>
-            <PriorityTag priority={fresh.priority} />
+            <span className="hidden sm:inline"><PriorityTag priority={fresh.priority} /></span>
             <span className="inline-flex items-center gap-1 text-sm font-bold">
               Open <Icon name="arrow" className="h-4 w-4" />
             </span>
           </Link>
         )}
 
-        <div className="grid grid-cols-2 gap-3 xl:grid-cols-5">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5 [&>*:last-child]:col-span-2 sm:[&>*:last-child]:col-span-1">
           <Metric label="Active incidents" value={active.length} />
           <Metric label="High / critical" value={urgent.length} tone={urgent.length ? "signal" : undefined} />
           <Metric label="Awaiting police" value={awaiting.length} tone={awaiting.length ? "hazard" : undefined} />
@@ -65,9 +65,9 @@ export default function Overview() {
         <div className="grid gap-6 xl:grid-cols-[1fr_380px]">
           <Panel
             title="Live map"
-            bodyClassName="relative h-[560px]"
+            bodyClassName="relative h-[340px] md:h-[460px] xl:h-[560px]"
             right={
-              <div className="flex gap-3 text-[11px] text-white/50">
+              <div className="hidden gap-3 text-[11px] text-white/50 sm:flex">
                 <Legend c="bg-signal" t="Incident" round />
                 <Legend c="bg-go" t="Hospital" />
                 <Legend c="bg-move" t="Ambulance" />
@@ -85,7 +85,7 @@ export default function Overview() {
                 View all
               </Link>
             }
-            bodyClassName="max-h-[560px] overflow-y-auto"
+            bodyClassName="max-h-[480px] overflow-y-auto xl:max-h-[560px]"
           >
             {data === null ? (
               <FeedSkeleton />
@@ -155,7 +155,7 @@ function Metric({
     >
       <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/50">{label}</p>
       <p
-        className={`mt-2 font-mono text-4xl font-bold leading-none ${
+        className={`mt-2 font-mono text-3xl font-bold leading-none md:text-4xl ${
           tone === "signal" ? "text-red-300" : tone === "hazard" ? "text-hazard" : ""
         }`}
       >
