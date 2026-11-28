@@ -1,0 +1,223 @@
+"""Deterministic mock extraction; replace this module with a provider adapter later."""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from app.services.language_service import detect_language
+
+CORRECTION_MARKER = re.compile(r"\bCorrection\s+from\s+witness\s*:", re.IGNORECASE)
+
+VEHICLE_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("bike", (r"\bmotorcycle\b", r"\bmotorbike\b", r"\bbike\b", "ബൈക്ക്", "മോട്ടോർസൈക്കിൾ")),
+    ("scooter", (r"\bscooter\b", "സ്കൂട്ടർ")),
+    ("car", (r"\bcar\b", r"\bcars\b", "കാർ", "കാറ്", "കാറും")),
+    ("bus", (r"\bbus\b", r"\bbuses\b", "ബസ്")),
+    ("lorry", (r"\blorry\b", r"\btruck\b", "ലോറി", "ട്രക്ക്")),
+    ("auto", (r"\bauto\b", r"\bautorickshaw\b", r"\brickshaw\b", "ഓട്ടോ")),
+    ("bicycle", (r"\bbicycle\b", r"\bcycle\b", "സൈക്കിൾ")),
+    ("pedestrian", (r"\bpedestrian\b", r"\bwalker\b", "നടന്നുപോകുന്നയാൾ")),
+)
+
+INJURY_NEGATIVE = (
+    r"\b(?:nobody|no one|none)\b.{0,30}\b(?:injured|hurt|wounded)\b",
+    r"\bnot\s+injured\b",
+    r"\bno\s+injuries\b",
+    r"\buninjured\b",
+    "പരിക്കില്ല",
+    "പരിക്കേറ്റിട്ടില്ല",
+    "ആർക്കും പരിക്കേറ്റിട്ടില്ല",
+    r"\b(?:injury|parikk|parikku)\s+illa\b",
+)
+INJURY_POSITIVE = (
+    r"\binjur(?:y|ed|ies)\b",
+    r"\bhurt\b",
+    r"\bwound(?:ed)?\b",
+    r"\bbleeding\b",
+    "പരിക്കേറ്റ",
+    "പരിക്ക്",
+    "രക്തസ്രാവം",
+    r"\bparikk(?:ettu|undu|ett)\b",
+)
+ROAD_NEGATIVE = (
+    r"\b(?:road|traffic)\s+(?:is\s+)?not\s+blocked\b",
+    r"\broad\s+is\s+clear\b",
+    r"\btraffic\s+is\s+moving\s+normally\b",
+    "തടസ്സമില്ല",
+    "ഗതാഗത തടസ്സമില്ല",
+    r"\b(?:road\s+)?block\s+alla\b",
+)
+ROAD_POSITIVE = (
+    r"\b(?:road\s+)?blocked\b",
+    r"\broadblock\b",
+    r"\bblock\s+(?:aayi|anu|aanu)\b",
+    r"\broad\s+block\s+(?:aayi|anu|aanu)\b",
+    "ഗതാഗത തടസ്സം",
+    "തടസ്സമുണ്ട്",
+    "റോഡ് ബ്ലോക്ക്",
+    "തടസ്സപ്പെട്ടു",
+)
+CRITICAL_PATTERNS = (
+    r"\bunconscious\b",
+    r"\bnot breathing\b",
+    r"\b(?:heavy|severe) bleeding\b",
+    r"\btrapped\b",
+    r"\bcritical condition\b",
+    "ബോധമില്ല",
+    "ശ്വാസമില്ല",
+    "കുടുങ്ങി",
+    "കനത്ത രക്തസ്രാവം",
+    r"\bbodhamilla\b",
+    r"\bshwasam\s+illa\b",
+    r"\bkudungi\b",
+)
+
+
+@dataclass
+class ExtractionFacts:
+    location: str | None
+    vehicles: list[str]
+    injury_reported: bool
+    road_blocked: bool
+    injury_mentioned: bool
+    road_blocked_mentioned: bool
+    uncertain_fields: list[str]
+
+
+def _matches(text: str, patterns: tuple[str, ...]) -> bool:
+    lowered = text.lower()
+    return any(re.search(pattern, lowered) if pattern.startswith(r"\b") else pattern in lowered for pattern in patterns)
+
+
+def _clean_place(value: str) -> str:
+    value = value.strip(" \t,.-")
+    value = re.split(r"\b(?:and|but|where|with|accident|oru)\b", value, maxsplit=1, flags=re.IGNORECASE)[0]
+    return value.strip(" \t,.-") or ""
+
+
+def _extract_location(text: str) -> str | None:
+    # Manglish: Kakkanad junctioninte aduthu -> Kakkanad Junction.
+    match = re.search(r"(?P<place>[A-Za-z][A-Za-z0-9' -]{0,60}?)\s+junctioninte\s+aduthu\b", text, re.IGNORECASE)
+    if match:
+        place = _clean_place(match.group("place"))
+        return f"{place} Junction" if place else None
+
+    # Malayalam: കാക്കനാട് ജംഗ്ഷനടുത്ത് / എറണാകുളത്തിന് സമീപം.
+    match = re.search(r"(?P<place>[\u0D00-\u0D7F][\u0D00-\u0D7F\s]{0,60}?)\s*(?P<near>ജംഗ്ഷനടുത്ത്|ജംഗ്ഷന് സമീപം|അടുത്ത്|സമീപം)", text)
+    if match:
+        place = _clean_place(match.group("place"))
+        suffix = " ജംഗ്ഷൻ" if "ജംഗ്ഷനടുത്ത്" in match.group("near") or "ജംഗ്ഷന് സമീപം" in match.group("near") else ""
+        return f"{place}{suffix}".strip() or None
+
+    # English and general place phrases. Keep only the explicitly stated place phrase.
+    match = re.search(r"\b(?:near|at|in)\s+(?P<place>[^.!?;\n,]+)", text, re.IGNORECASE)
+    if match:
+        place = _clean_place(match.group("place"))
+        if place:
+            return place
+    return None
+
+
+def _extract_vehicles(text: str) -> list[str]:
+    found: list[str] = []
+    lowered = text.lower()
+    for normalized, patterns in VEHICLE_PATTERNS:
+        if any(re.search(pattern, lowered) if pattern.startswith(r"\b") else pattern in lowered for pattern in patterns):
+            found.append(normalized)
+    return found
+
+
+def _corrected_phrase(text: str) -> tuple[str, str] | None:
+    match = re.search(r"\b(?:i\s+)?said\s+(.+?)\s*,?\s+not\s+(.+?)(?:[.!?]|$)", text, re.IGNORECASE)
+    if not match:
+        return None
+    return _clean_place(match.group(1)), _clean_place(match.group(2))
+
+
+def _is_uncertain(text: str, field: str) -> bool:
+    if field == "vehicles":
+        return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:vehicle|involved|what)\b", text, re.IGNORECASE))
+    if field == "location":
+        return bool(re.search(r"\b(?:not sure|unsure|uncertain|unclear)\b.{0,50}\b(?:where|location|place)\b", text, re.IGNORECASE))
+    return False
+
+
+def extract_accident_information(transcript: str) -> dict[str, object]:
+    """Extract known fields using transparent rules; this is not an AI provider call."""
+    sections = CORRECTION_MARKER.split(transcript)
+    original = sections[0]
+    corrections = sections[1:]
+    combined = " ".join([original, *corrections])
+
+    location = _extract_location(original)
+    vehicles = _extract_vehicles(original)
+    injury_reported = False if _matches(original, INJURY_NEGATIVE) else _matches(original, INJURY_POSITIVE)
+    injury_mentioned = _matches(original, INJURY_NEGATIVE) or _matches(original, INJURY_POSITIVE)
+    road_blocked = False if _matches(original, ROAD_NEGATIVE) else _matches(original, ROAD_POSITIVE)
+    road_mentioned = _matches(original, ROAD_NEGATIVE) or _matches(original, ROAD_POSITIVE)
+
+    for correction in corrections:
+        replacement = _corrected_phrase(correction)
+        corrected_vehicle_override = False
+        if replacement:
+            corrected, rejected = replacement
+            corrected_vehicles = _extract_vehicles(corrected)
+            rejected_vehicles = _extract_vehicles(rejected)
+            if corrected_vehicles or rejected_vehicles:
+                vehicles = corrected_vehicles
+                corrected_vehicle_override = True
+            elif _matches(corrected, INJURY_NEGATIVE + INJURY_POSITIVE) or _matches(rejected, INJURY_NEGATIVE + INJURY_POSITIVE):
+                injury_reported = _matches(corrected, INJURY_POSITIVE) and not _matches(corrected, INJURY_NEGATIVE)
+                injury_mentioned = True
+            elif _matches(corrected, ROAD_NEGATIVE + ROAD_POSITIVE) or _matches(rejected, ROAD_NEGATIVE + ROAD_POSITIVE):
+                road_blocked = _matches(corrected, ROAD_POSITIVE) and not _matches(corrected, ROAD_NEGATIVE)
+                road_mentioned = True
+            else:
+                location = corrected or None
+
+        correction_location = _extract_location(correction)
+        if correction_location:
+            location = correction_location
+        correction_vehicles = _extract_vehicles(correction)
+        if correction_vehicles and not corrected_vehicle_override:
+            vehicles = correction_vehicles
+        if _matches(correction, INJURY_NEGATIVE):
+            injury_reported, injury_mentioned = False, True
+        elif _matches(correction, INJURY_POSITIVE):
+            injury_reported, injury_mentioned = True, True
+        if _matches(correction, ROAD_NEGATIVE):
+            road_blocked, road_mentioned = False, True
+        elif _matches(correction, ROAD_POSITIVE):
+            road_blocked, road_mentioned = True, True
+
+    uncertain_fields = [field for field in ("location", "vehicles") if _is_uncertain(combined, field)]
+    if "location" in uncertain_fields:
+        location = None
+    if "vehicles" in uncertain_fields:
+        vehicles = []
+
+    missing_fields: list[str] = []
+    if location is None:
+        missing_fields.append("location")
+    if not vehicles:
+        missing_fields.append("vehicles")
+    if not injury_mentioned:
+        missing_fields.append("injury_reported")
+    if not road_mentioned:
+        missing_fields.append("road_blocked")
+
+    return {
+        "location": location,
+        "vehicles": vehicles,
+        "injury_reported": injury_reported,
+        "road_blocked": road_blocked,
+        "language": detect_language(transcript),
+        "missing_fields": missing_fields,
+        "uncertain_fields": uncertain_fields,
+    }
+
+
+def is_critical_report(transcript: str) -> bool:
+    """Recognize only explicit immediate danger language for CRITICAL priority."""
+    return _matches(transcript, CRITICAL_PATTERNS)
