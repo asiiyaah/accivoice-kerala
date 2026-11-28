@@ -1,7 +1,8 @@
 from app.models.incident import Incident, IncidentEvent
 
 
-from test_incidents import client  # shared application and database fixture
+from test_incidents import client, main_module  # shared application and database fixture
+from app.services.email import get_email_service
 
 
 def admin_call(client, method, path, **kwargs):
@@ -99,6 +100,16 @@ def test_hospital_incident_isolation_acceptance_and_ambulance_progress(client):
     assert [event["event"] for event in report.json()["timeline"]][-2:] == [
         "HOSPITAL_ASSIGNED", "HOSPITAL_NOTIFIED",
     ]
+    hospital_emails = [
+        message for message in client.mock_email_service.sent_messages
+        if message.recipient == hospital_a["email"]
+    ]
+    assert len(hospital_emails) == 1
+    assert incident_id in hospital_emails[0].subject
+    assert "Kakkanad" in hospital_emails[0].body
+    assert "reporter-fixture@example.com" not in hospital_emails[0].body
+    assert "+15555550123" not in hospital_emails[0].body
+    assert "private medical details" not in hospital_emails[0].body
     with client.testing_session_factory() as db:
         incident = db.get(Incident, incident_id)
         assert incident.hospital_id == hospital_a["id"]
@@ -229,3 +240,27 @@ def test_hospital_locator_failure_does_not_undo_report(client, monkeypatch):
         assert stored is not None
         assert stored.hospital_id is None
         assert stored.status == "REPORTED"
+
+
+def test_hospital_notification_failure_does_not_undo_assignment(client):
+    hospital = create_hospital(client)
+
+    class FailingHospitalEmailService:
+        def send_hospital_assignment(self, **_kwargs):
+            raise RuntimeError("SMTP unavailable")
+
+        def send_incident_confirmation(self, **_kwargs):
+            pass
+
+    main_module.app.dependency_overrides[get_email_service] = FailingHospitalEmailService
+    report = client.post("/api/incidents", json={
+        "name": "Witness", "phone": "+15555550123", "email": "notify-failure@example.com",
+        "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567,
+    })
+    assert report.status_code == 201, report.text
+    assert report.json()["hospital"]["id"] == hospital["id"]
+    with client.testing_session_factory() as db:
+        stored = db.get(Incident, report.json()["incident_id"])
+        assert stored is not None
+        assert stored.hospital_id == hospital["id"]
+        assert stored.hospital_status == "NOTIFIED"

@@ -104,25 +104,44 @@ def create_incident(
 
     # Save the valid emergency report before optional hospital discovery.
     progress = reporter_progress(incident)
+    nearest_hospital = None
     try:
-        nearest_hospital = find_nearest_hospital(db, incident.latitude, incident.longitude)
-        if nearest_hospital is not None:
-            hospital = nearest_hospital.hospital
+        candidate = find_nearest_hospital(db, incident.latitude, incident.longitude)
+        if candidate is not None:
+            hospital = candidate.hospital
             incident.hospital_id = hospital.id
             incident.hospital_status = "NOTIFIED"
             add_event(db, incident, "HOSPITAL_ASSIGNED", f"Incident assigned to {hospital.name}")
             add_event(db, incident, "HOSPITAL_NOTIFIED", "Nearest active hospital notified")
             db.commit()
-            progress.hospital = _hospital_summary(hospital, nearest_hospital.distance_km)
-            progress.hospital_status = "NOTIFIED"
-            progress.updated_at = incident.updated_at
-            progress.timeline.extend(
-                ReporterTimelineEvent(timestamp=event.timestamp, event=event.event)
-                for event in incident.timeline[-2:]
-            )
+            nearest_hospital = candidate
     except Exception:
         db.rollback()
         logger.warning("Nearby hospital assignment failed for incident %s", incident_id)
+
+    if nearest_hospital is not None:
+        hospital = nearest_hospital.hospital
+        progress.hospital = _hospital_summary(hospital, nearest_hospital.distance_km)
+        progress.hospital_status = "NOTIFIED"
+        progress.updated_at = incident.updated_at
+        progress.timeline.extend(
+            ReporterTimelineEvent(timestamp=event.timestamp, event=event.event)
+            for event in incident.timeline[-2:]
+        )
+        if hospital.email:
+            try:
+                email_service.send_hospital_assignment(
+                    recipient=hospital.email,
+                    incident_id=incident_id,
+                    location=incident.location,
+                    priority=incident.priority,
+                    distance_km=nearest_hospital.distance_km,
+                )
+            except Exception:
+                # Notification is best-effort after the incident and assignment commit.
+                logger.warning("Hospital assignment email delivery failed for incident %s", incident_id)
+        else:
+            logger.warning("Assigned hospital has no notification email for incident %s", incident_id)
 
     try:
         email_service.send_incident_confirmation(

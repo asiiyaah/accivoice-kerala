@@ -112,7 +112,7 @@ Reporter tracking responses contain only incident ID, location, priority, curren
 
 ### Confirmation email configuration
 
-`EMAIL_MODE=mock` is the local default. The mock captures messages in memory for development/tests and does not send external mail or print claim tokens. To deliver real messages, configure `EMAIL_MODE=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, and, when required by the provider, `SMTP_USERNAME` and `SMTP_PASSWORD`; STARTTLS is enabled by default. Configure `PUBLIC_APP_URL` for the frontend claim link. Provider credentials belong in environment variables, never source control. Email delivery is attempted only after the report commits; a mail failure is logged without the token and does not undo the incident.
+`EMAIL_MODE=mock` is the local default. The mock captures reporter confirmations and assigned-hospital alerts in memory for development/tests and does not send external mail or print claim tokens. To deliver real messages, configure `EMAIL_MODE=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, and, when required by the provider, `SMTP_USERNAME` and `SMTP_PASSWORD`; STARTTLS is enabled by default. Configure `PUBLIC_APP_URL` for reporter claim links and the hospital sign-in link. Hospital assignment emails contain the incident ID, reported location, priority, and approximate straight-line distance; they omit reporter contact details and transcript. A hospital must have an email address configured to receive the alert. Provider credentials belong in environment variables, never source control. Email delivery is attempted only after the report and assignment commit; a mail failure is logged without the token and does not undo either record.
 
 Register a reporter:
 
