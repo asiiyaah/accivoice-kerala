@@ -14,7 +14,7 @@ import type { Incident } from "@/types/incident";
 export default function Submitted() {
   const router = useRouter();
   const { report, ready } = useReport();
-  const { user } = useAuth();
+  const { user } = useAuth("reporter");
 
   useEffect(() => {
     if (ready && !report.incidentId) router.replace("/");

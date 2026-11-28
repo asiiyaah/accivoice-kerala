@@ -28,7 +28,7 @@ interface StoredUser extends User {
 
 // Separate stores for mock vs live data so the demo hospital matches that dataset.
 const USERS_KEY = `accivoice.mock.users.v2.${USE_MOCK ? "mock" : "live"}`;
-const SESSION_KEY = "accivoice.session.v1";
+const SESSION_KEY = "accivoice.sessions.v2";
 
 export const DEMO_PASSWORD = "demo123";
 
@@ -121,8 +121,13 @@ export const authApi = {
 };
 
 // ---- Session context ----------------------------------------------------------------
+// One session per role, so a single browser can run the whole demo side by side
+// (witness, police, hospital, admin in different tabs) without signing each other out.
+
+type Sessions = Partial<Record<Role, User>>;
 
 interface AuthValue {
+  /** The signed-in user for the role passed to useAuth(role), if any. */
   user: User | null;
   ready: boolean;
   login: (email: string, password: string, role: Role) => Promise<User>;
@@ -130,61 +135,73 @@ interface AuthValue {
   logout: () => void;
 }
 
-const AuthContext = createContext<AuthValue | null>(null);
+interface AuthState {
+  sessions: Sessions;
+  ready: boolean;
+  setSession: (role: Role, u: User | null) => void;
+}
+
+const AuthContext = createContext<AuthState | null>(null);
+
+function readSessions(): Sessions {
+  try {
+    return JSON.parse(localStorage.getItem(SESSION_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
+  const [sessions, setSessions] = useState<Sessions>({});
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem(SESSION_KEY);
-      if (raw) setUser(JSON.parse(raw));
-    } catch {
-      /* ignore */
-    }
+    setSessions(readSessions());
     setReady(true);
     // Keep tabs in sync (e.g. logging out in one tab).
     const onStorage = (e: StorageEvent) => {
-      if (e.key === SESSION_KEY) setUser(e.newValue ? JSON.parse(e.newValue) : null);
+      if (e.key === SESSION_KEY) setSessions(readSessions());
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const persist = useCallback((u: User | null) => {
-    setUser(u);
-    if (u) localStorage.setItem(SESSION_KEY, JSON.stringify(u));
-    else localStorage.removeItem(SESSION_KEY);
+  const setSession = useCallback((role: Role, u: User | null) => {
+    const next = { ...readSessions() };
+    if (u) next[role] = u;
+    else delete next[role];
+    localStorage.setItem(SESSION_KEY, JSON.stringify(next));
+    setSessions(next);
   }, []);
 
+  return <AuthContext.Provider value={{ sessions, ready, setSession }}>{children}</AuthContext.Provider>;
+}
+
+/** Session for one role (e.g. useAuth("hospital")). */
+export function useAuth(role: Role): AuthValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
+  const { sessions, ready, setSession } = ctx;
+
   const login = useCallback(
-    async (email: string, password: string, role: Role) => {
-      const u = await authApi.login(email, password, role);
-      persist(u);
+    async (email: string, password: string, r: Role) => {
+      const u = await authApi.login(email, password, r);
+      setSession(r, u);
       return u;
     },
-    [persist],
+    [setSession],
   );
-
   const register = useCallback(
     async (input: { name: string; email: string; password: string; phone?: string }) => {
       const u = await authApi.register(input);
-      persist(u);
+      setSession("reporter", u);
       return u;
     },
-    [persist],
+    [setSession],
   );
+  const logout = useCallback(() => setSession(role, null), [role, setSession]);
 
-  const logout = useCallback(() => persist(null), [persist]);
-
-  return <AuthContext.Provider value={{ user, ready, login, register, logout }}>{children}</AuthContext.Provider>;
-}
-
-export function useAuth() {
-  const ctx = useContext(AuthContext);
-  if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
-  return ctx;
+  return { user: sessions[role] ?? null, ready, login, register, logout };
 }
 
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());

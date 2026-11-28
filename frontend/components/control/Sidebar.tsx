@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 import Icon, { type IconName } from "@/components/Icon";
 import { USE_MOCK } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { useIncidents } from "@/lib/hooks";
 import { resetMockData } from "@/lib/mock";
 
@@ -75,22 +76,54 @@ function Brand() {
       </span>
       <span className="leading-none">
         <span className="block font-display text-[19px] font-bold tracking-tight">AcciVoice</span>
-        <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">Control room</span>
+        <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">Police control</span>
       </span>
     </Link>
   );
 }
 
 function Footer() {
+  const { user, logout } = useAuth("police");
+  const router = useRouter();
   return (
     <div className="mt-auto space-y-3 pt-6">
-      <Link
-        href="/"
-        target="_blank"
-        className="flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-semibold text-white/60 hover:bg-white/5 hover:text-white"
-      >
-        Witness app <Icon name="arrow" className="h-4 w-4 -rotate-45" />
-      </Link>
+      <div className="space-y-0.5">
+        <Link
+          href="/"
+          target="_blank"
+          className="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-semibold text-white/60 hover:bg-white/5 hover:text-white"
+        >
+          Witness app <Icon name="arrow" className="h-4 w-4 -rotate-45" />
+        </Link>
+        <Link
+          href="/hospital"
+          target="_blank"
+          className="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-semibold text-white/60 hover:bg-white/5 hover:text-white"
+        >
+          Hospital desk <Icon name="arrow" className="h-4 w-4 -rotate-45" />
+        </Link>
+      </div>
+      {user && (
+        <div className="flex items-center gap-3 rounded-xl border border-night-line px-3 py-2.5">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/10">
+            <Icon name="police" className="h-4 w-4" />
+          </span>
+          <span className="min-w-0 flex-1 leading-tight">
+            <span className="block truncate text-sm font-semibold">{user.name}</span>
+            <span className="block truncate text-[11px] text-white/40">{user.email}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              logout();
+              router.replace("/control/login");
+            }}
+            className="rounded-lg px-2 py-1 text-xs font-bold text-white/60 hover:bg-white/5 hover:text-white"
+          >
+            Log out
+          </button>
+        </div>
+      )}
       <div className="overflow-hidden rounded-xl border border-hazard/30 bg-hazard/5">
         <div className="hazard h-1.5" aria-hidden />
         <div className="space-y-2 p-3 text-[11px] leading-relaxed text-white/60">

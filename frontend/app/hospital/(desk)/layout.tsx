@@ -17,7 +17,7 @@ export default function HospitalDesk({ children }: { children: React.ReactNode }
 }
 
 function TopBar() {
-  const { user, logout } = useAuth();
+  const { user, logout } = useAuth("hospital");
   const router = useRouter();
   return (
     <header className="sticky top-0 z-[1100] border-b border-night-line bg-[#0b0a08]/95 backdrop-blur">

@@ -18,7 +18,7 @@ const HOW = [
 export default function Home() {
   const router = useRouter();
   const { report, reset } = useReport();
-  const { user } = useAuth();
+  const { user } = useAuth("reporter");
 
   function startReport() {
     reset();

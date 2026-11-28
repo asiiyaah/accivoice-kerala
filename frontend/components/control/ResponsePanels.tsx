@@ -153,86 +153,58 @@ function PolicePanel({ incident, act, disabled, point }: PanelProps) {
   );
 }
 
-function AmbulancePanel({ incident, act, disabled, point }: PanelProps) {
+function AmbulancePanel({ incident, act, disabled }: PanelProps) {
   const s = incident.ambulance_status;
-  const units = useNearby(point, "ambulance", 3) ?? [];
+  if (s === "NOT_REQUIRED")
+    return (
+      <div className="space-y-5">
+        <Note>
+          {incident.injury_reported
+            ? "Injury reported — request an ambulance. The receiving hospital dispatches and tracks it."
+            : "No injury was reported by the witness. Request an ambulance if the situation changes."}
+        </Note>
+        <ActionButton disabled={disabled} onClick={() => act({ ambulance_status: "REQUESTED" })}>
+          Request ambulance
+        </ActionButton>
+      </div>
+    );
   return (
     <div className="space-y-5">
-      {s === "NOT_REQUIRED" ? (
-        <>
-          <Note>No injury was reported by the witness. Request an ambulance if the situation changes.</Note>
-          <ActionButton disabled={disabled} onClick={() => act({ ambulance_status: "REQUESTED" })}>
-            Request ambulance
-          </ActionButton>
-        </>
-      ) : (
-        <>
-          <Stepper stages={STAGES.ambulance} status={s} />
-          {s === "REQUESTED" && (
-            <div className="space-y-2">
-              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">Nearest units (simulated)</p>
-              {units.map((u, i) => (
-                <div key={u.id} className="flex items-center gap-3 rounded-xl border border-night-line p-3 text-sm">
-                  <span className="grid h-8 w-8 place-items-center rounded-lg bg-move/20 text-sky-300">
-                    <Icon name="ambulance" className="h-4 w-4" />
-                  </span>
-                  <span className="flex-1">
-                    <span className="font-semibold">{u.name}</span>
-                    {i === 0 && <span className="ml-2 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">NEAREST</span>}
-                    <span className="block font-mono text-xs text-white/50">
-                      {u.distance.toFixed(1)} km · ~{eta(u.distance)}
-                    </span>
-                  </span>
-                  <ActionButton
-                    disabled={disabled}
-                    tone={i === 0 ? "primary" : "ghost"}
-                    onClick={() => act({ ambulance_status: "DISPATCHED", selected_ambulance: u.name })}
-                  >
-                    Dispatch
-                  </ActionButton>
-                </div>
-              ))}
-            </div>
-          )}
-          {incident.selected_ambulance && (
-            <p className="text-sm">
-              <span className="text-white/45">Assigned:</span> <b>{incident.selected_ambulance}</b>
-            </p>
-          )}
-          <div className="flex gap-2">
-            {s === "DISPATCHED" && (
-              <ActionButton disabled={disabled} onClick={() => act({ ambulance_status: "EN_ROUTE" })}>
-                Mark en route
-              </ActionButton>
-            )}
-            {s === "EN_ROUTE" && (
-              <ActionButton disabled={disabled} onClick={() => act({ ambulance_status: "ARRIVED" })}>
-                Mark arrived at scene
-              </ActionButton>
-            )}
-          </div>
-        </>
+      <Stepper stages={STAGES.ambulance} status={s} />
+      {incident.selected_ambulance && (
+        <p className="text-sm">
+          <span className="text-white/45">Unit:</span> <b>{incident.selected_ambulance}</b>
+        </p>
       )}
+      <Note>
+        {s === "ARRIVED"
+          ? "Ambulance is on scene."
+          : incident.hospital_status === "ACCEPTED"
+            ? <>Dispatch and progress are managed by <b className="text-white">{incident.selected_hospital}</b>.</>
+            : "Waiting for a hospital to accept — the hospital dispatches the ambulance. Notify a hospital in the Hospital tab."}
+      </Note>
     </div>
   );
 }
 
 function HospitalPanel({ incident, act, disabled, point }: PanelProps) {
   const s = incident.hospital_status;
-  const pending = s === "NOT_REQUIRED" || s === "PENDING";
+  const unassigned = s === "NOT_REQUIRED" || s === "PENDING";
+  const declined = unassigned && (incident.timeline ?? []).some((e) => /declined/i.test(e.event));
   const hospitals = useNearby(point, "hospital", 3) ?? [];
   return (
     <div className="space-y-5">
-      <Stepper stages={STAGES.hospital} status={pending ? "PENDING" : s} />
-      <Note>
-        Shared with hospital: location, vehicles, and <b>injury {incident.injury_reported ? "reported" : "not reported"}</b> by
-        the witness. This is a witness report, not a medical assessment.
-      </Note>
-      {pending && (
+      <Stepper stages={STAGES.hospital} status={unassigned ? "PENDING" : s} />
+      {declined && (
+        <p className="rounded-xl border border-signal/40 bg-signal/10 p-3 text-xs text-red-200">
+          A hospital declined this patient — notify another hospital.
+        </p>
+      )}
+      {unassigned ? (
         <div className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">Nearby hospitals</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">Notify a nearby hospital</p>
           {hospitals.map((h, i) => (
-            <div key={h.id} className="flex items-center gap-3 rounded-xl border border-night-line p-3 text-sm">
+            <div key={h.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-night-line p-3 text-sm">
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-go/20 text-emerald-300">
                 <Icon name="hospital" className="h-4 w-4" />
               </span>
@@ -249,18 +221,24 @@ function HospitalPanel({ incident, act, disabled, point }: PanelProps) {
               </ActionButton>
             </div>
           ))}
+          <p className="text-xs text-white/40">The hospital accepts or declines from its own desk.</p>
         </div>
+      ) : (
+        <>
+          <p className="text-sm">
+            <span className="text-white/45">Hospital:</span> <b>{incident.selected_hospital ?? "—"}</b>
+          </p>
+          <Note>
+            {s === "NOTIFIED"
+              ? "Waiting for the hospital to accept or decline."
+              : "The hospital has accepted this patient and is coordinating the ambulance."}
+          </Note>
+        </>
       )}
-      {!pending && (
-        <p className="text-sm">
-          <span className="text-white/45">Destination:</span> <b>{incident.selected_hospital ?? "—"}</b>
-        </p>
-      )}
-      {s === "NOTIFIED" && (
-        <ActionButton disabled={disabled} onClick={() => act({ hospital_status: "ACCEPTED" })}>
-          Mark accepted
-        </ActionButton>
-      )}
+      <Note>
+        Shared with hospital: location, vehicles, and <b>injury {incident.injury_reported ? "reported" : "not reported"}</b> by
+        the witness. This is a witness report, not a medical assessment.
+      </Note>
     </div>
   );
 }

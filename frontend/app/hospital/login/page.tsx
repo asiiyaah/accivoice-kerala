@@ -19,7 +19,7 @@ export default function HospitalLoginPage() {
 function HospitalLogin() {
   const router = useRouter();
   const params = useSearchParams();
-  const { user, ready } = useAuth();
+  const { user, ready } = useAuth("hospital");
   const next = safeNext(params.get("next"));
 
   useEffect(() => {

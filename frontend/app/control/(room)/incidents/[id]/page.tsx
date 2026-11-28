@@ -9,6 +9,7 @@ import LiveMap from "@/components/control/Map";
 import ResponsePanels from "@/components/control/ResponsePanels";
 import { PageHeader, Panel, PriorityTag } from "@/components/control/ui";
 import { resolveIncident, updateResponse, voiceUpdate } from "@/lib/api";
+import { parseVoiceUpdate } from "@/lib/mock";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
 import { useIncident, useNow } from "@/lib/hooks";
 import type { Incident, ResponseUpdate } from "@/types/incident";
@@ -120,7 +121,7 @@ export default function CommandView() {
               <ResponsePanels incident={incident} act={act} busy={busy} />
             </Panel>
 
-            {!resolved && <OfficerVoiceUpdate id={id} onDone={setData} />}
+            {!resolved && <OfficerVoiceUpdate id={id} current={incident} onDone={setData} />}
 
             <Panel title="Accident information" right={<span className="hidden text-[11px] text-white/40 sm:inline">AI-extracted · confirmed by witness</span>}>
               <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm md:grid-cols-4">
@@ -204,24 +205,38 @@ function ControlTimeline({ incident }: { incident: Incident }) {
   );
 }
 
-function OfficerVoiceUpdate({ id, onDone }: { id: string; onDone: (i: Incident) => void }) {
+function OfficerVoiceUpdate({ id, current, onDone }: { id: string; current: Incident; onDone: (i: Incident) => void }) {
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
-  const onSpeech = useCallback((t: string) => setText(t), []);
+  /** What the system understood, shown for confirmation before anything changes. */
+  const [preview, setPreview] = useState<{ field: string; from: string; to: string }[] | null>(null);
+  const onSpeech = useCallback((t: string) => {
+    setText(t);
+    setPreview(null);
+  }, []);
 
-  async function submit() {
-    if (!text.trim() || busy) return;
-    setBusy(true);
+  function understand() {
+    if (!text.trim()) return;
     setResult(null);
+    const parsed = parseVoiceUpdate(text);
+    setPreview(
+      Object.entries(parsed)
+        .filter(([k, v]) => k.endsWith("_status") && v !== current[k as keyof Incident])
+        .map(([k, v]) => ({ field: cap(k.replace("_status", "")), from: String(current[k as keyof Incident]), to: String(v) })),
+    );
+  }
+
+  async function confirm() {
+    if (busy) return;
+    setBusy(true);
     try {
       const { applied, incident } = await voiceUpdate(id, text);
       onDone(incident);
-      const parts = Object.entries(applied)
-        .filter(([k]) => k.endsWith("_status"))
-        .map(([k, v]) => `${cap(k.replace("_status", ""))} → ${statusLabel(String(v))}`);
-      setResult(parts.length ? `Applied: ${parts.join(" · ")}` : "Logged to timeline. No status change recognised.");
+      const n = Object.keys(applied).filter((k) => k.endsWith("_status")).length;
+      setResult(n ? `Applied ${n} update${n > 1 ? "s" : ""} and logged the officer's words.` : "Logged to the timeline.");
       setText("");
+      setPreview(null);
     } catch (e) {
       setResult(e instanceof Error ? e.message : "Voice update failed");
     } finally {
@@ -230,28 +245,63 @@ function OfficerVoiceUpdate({ id, onDone }: { id: string; onDone: (i: Incident) 
   }
 
   return (
-    <Panel title="Officer voice update" right={<span className="hidden text-[11px] text-white/40 sm:inline">Speak or type a field update</span>}>
+    <Panel title="Officer voice update" right={<span className="hidden text-[11px] text-white/40 sm:inline">Speak, check, confirm</span>}>
       <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
         <VoiceButton size="md" tone="dark" lang="en-IN" onTranscript={onSpeech} label="Speak update" />
-        <div className="w-full flex-1 space-y-2">
+        <div className="w-full flex-1 space-y-3">
           <textarea
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setPreview(null);
+            }}
             rows={2}
-            placeholder="“Two officers dispatched. Ambulance is en route. City Hospital has been notified.”"
+            placeholder="“Police team has reached the location. Traffic is being diverted.”"
             className="w-full resize-none rounded-xl border border-night-line bg-night p-3 text-sm outline-none placeholder:text-white/25 focus:border-hazard"
           />
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-white/55" aria-live="polite">{result}</p>
-            <button
-              type="button"
-              onClick={submit}
-              disabled={!text.trim() || busy}
-              className="shrink-0 rounded-xl bg-white px-4 py-2 text-sm font-bold text-night disabled:opacity-40"
-            >
-              {busy ? "Applying…" : "Apply update"}
-            </button>
-          </div>
+
+          {preview === null ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-white/55" aria-live="polite">{result}</p>
+              <button
+                type="button"
+                onClick={understand}
+                disabled={!text.trim()}
+                className="shrink-0 rounded-xl bg-white px-4 py-2 text-sm font-bold text-night disabled:opacity-40"
+              >
+                Check update
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-hazard/40 bg-hazard/5 p-3" aria-live="polite">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-hazard">Understood</p>
+              {preview.length ? (
+                <ul className="mt-2 space-y-1 text-sm">
+                  {preview.map((c) => (
+                    <li key={c.field}>
+                      <b>{c.field}</b> <span className="text-white/45">{statusLabel(c.from)} →</span>{" "}
+                      <b className="text-sky-300">{statusLabel(c.to)}</b>
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="mt-1 text-sm text-white/70">No status change recognised — it will be logged as a note.</p>
+              )}
+              <div className="mt-3 flex justify-end gap-2">
+                <button type="button" onClick={() => setPreview(null)} className="px-3 py-2 text-sm font-semibold text-white/60">
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={confirm}
+                  disabled={busy}
+                  className="rounded-xl bg-white px-4 py-2 text-sm font-bold text-night disabled:opacity-40"
+                >
+                  {busy ? "Applying…" : "Confirm"}
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </Panel>

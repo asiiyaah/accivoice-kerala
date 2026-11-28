@@ -12,7 +12,7 @@ import type { Incident } from "@/types/incident";
 
 export default function MyReports() {
   const router = useRouter();
-  const { user, ready, logout } = useAuth();
+  const { user, ready, logout } = useAuth("reporter");
   const [reports, setReports] = useState<Incident[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 

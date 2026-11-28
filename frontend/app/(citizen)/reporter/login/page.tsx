@@ -20,7 +20,7 @@ const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith(
 function ReporterLogin() {
   const router = useRouter();
   const params = useSearchParams();
-  const { user, ready } = useAuth();
+  const { user, ready } = useAuth("reporter");
   const next = safeNext(params.get("next"));
 
   useEffect(() => {

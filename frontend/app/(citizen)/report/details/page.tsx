@@ -16,7 +16,7 @@ type Contact = { name: string; phone: string; email: string };
 export default function ReporterDetails() {
   const router = useRouter();
   const { report, ready, update } = useReport();
-  const { user } = useAuth();
+  const { user } = useAuth("reporter");
   const [form, setForm] = useState<Contact>({ name: "", phone: "", email: "" });
   const [remember, setRemember] = useState(true);
   const [touched, setTouched] = useState(false);

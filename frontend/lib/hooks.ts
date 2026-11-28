@@ -84,7 +84,7 @@ export function useNearby(point: [number, number] | null, type: FacilityType, li
 
 /** The signed-in hospital operator's hospital (name + coordinates from facility data). */
 export function useMyHospital() {
-  const { user } = useAuth();
+  const { user } = useAuth("hospital");
   const facilities = useFacilities();
   const me = facilities.find((f) => f.type === "hospital" && f.name === user?.hospitalName);
   return {

@@ -24,7 +24,7 @@ export default function AuthForm({
   demoEmail?: string;
   onDone: (user: User) => void;
 }) {
-  const { login, register } = useAuth();
+  const { login, register } = useAuth(role);
   const canRegister = role === "reporter";
   const [mode, setMode] = useState<Mode>(canRegister ? initialMode : "login");
   const [name, setName] = useState("");
