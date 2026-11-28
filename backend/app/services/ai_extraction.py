@@ -6,6 +6,7 @@ import re
 from dataclasses import dataclass
 
 from app.services.language_service import detect_language
+from app.services.text_normalizer import normalize_for_extraction
 
 CORRECTION_MARKER = re.compile(r"\bCorrection\s+from\s+witness\s*:", re.IGNORECASE)
 
@@ -150,8 +151,8 @@ def _is_uncertain(text: str, field: str) -> bool:
 def extract_accident_information(transcript: str) -> dict[str, object]:
     """Extract known fields using transparent rules; this is not an AI provider call."""
     sections = CORRECTION_MARKER.split(transcript)
-    original = sections[0]
-    corrections = sections[1:]
+    original = normalize_for_extraction(sections[0])
+    corrections = [normalize_for_extraction(section) for section in sections[1:]]
     location = _extract_location(original)
     vehicles = _extract_vehicles(original)
     injury_reported = False if _matches(original, INJURY_NEGATIVE) else _matches(original, INJURY_POSITIVE)
