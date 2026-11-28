@@ -50,7 +50,8 @@ def test_explicit_no_injury_and_no_location():
 
 def test_ambiguous_vehicle_report_is_not_guessed():
     data = extract_accident_information("Something happened near the junction. I am not sure what vehicles were involved.")
-    assert data["location"] == "the junction"
+    assert data["location"] is None
+    assert "location" in data["uncertain_fields"]
     assert data["vehicles"] == []
     assert "vehicles" in data["uncertain_fields"]
     assert "vehicles" in data["missing_fields"]
@@ -105,3 +106,47 @@ def test_explicit_life_threatening_reports_are_critical(transcript):
 
 def test_injury_alone_is_not_critical():
     assert not is_critical_report("Rider injured")
+
+
+def test_might_be_injured_with_uncertainty_is_not_treated_as_confirmed():
+    data = extract_accident_information("One person may be injured, I am not sure.")
+    assert data["injury_reported"] is False
+    assert "injury_reported" in data["missing_fields"]
+    assert "injury_reported" in data["uncertain_fields"]
+
+
+@pytest.mark.parametrize(
+    ("transcript", "field"),
+    [
+        ("One person might be injured.", "injury_reported"),
+        ("Is anyone injured?", "injury_reported"),
+        ("പരിക്കുണ്ടോ?", "injury_reported"),
+        ("Road block aanu?", "road_blocked"),
+    ],
+)
+def test_hedged_or_question_form_facts_are_uncertain(transcript, field):
+    data = extract_accident_information(transcript)
+    assert data[field] is False
+    assert field in data["uncertain_fields"]
+    assert field in data["missing_fields"]
+
+
+def test_incomplete_generic_junction_location_is_not_guessed():
+    data = extract_accident_information("Accident near the junction.")
+    assert data["location"] is None
+    assert "location" in data["missing_fields"]
+    assert "location" in data["uncertain_fields"]
+
+
+def test_unmentioned_boolean_facts_are_marked_missing_not_explicitly_denied():
+    data = extract_accident_information("Bike accident near Kakkanad.")
+    assert data["injury_reported"] is False
+    assert data["road_blocked"] is False
+    assert {"injury_reported", "road_blocked"} <= set(data["missing_fields"])
+
+
+def test_explicitly_denied_injury_is_not_missing_or_uncertain():
+    data = extract_accident_information("Nobody is injured.")
+    assert data["injury_reported"] is False
+    assert "injury_reported" not in data["missing_fields"]
+    assert "injury_reported" not in data["uncertain_fields"]
