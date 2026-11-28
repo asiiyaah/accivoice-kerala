@@ -27,9 +27,10 @@ def detect_language(transcript: str) -> str:
     if MALAYALAM_SCRIPT.search(transcript):
         return "Malayalam"
 
-    tokens = set(re.findall(r"[a-z]+", transcript.lower()))
-    if tokens & MANGLISH_HINTS or any(token.endswith("um") for token in tokens):
+    without_fillers = re.sub(r"(?<![\w-])(?:uh|erm|hmm|um)(?![\w-])", " ", transcript, flags=re.IGNORECASE)
+    tokens = set(re.findall(r"[a-z]+", without_fillers.lower()))
+    if tokens & MANGLISH_HINTS or re.search(r"\b(?:bike|car|bus|lorry|scooter|auto|cycle)-um\b", transcript, re.IGNORECASE):
         return "Manglish"
-    if LATIN_SCRIPT.search(transcript):
+    if LATIN_SCRIPT.search(without_fillers):
         return "English"
     return "UNKNOWN"
