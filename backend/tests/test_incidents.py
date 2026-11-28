@@ -357,6 +357,8 @@ def test_database_initialization_migrates_existing_user_owned_incidents_once():
         connection.execute(CreateTable(User.__table__))
         old_incident_ddl = str(CreateTable(Incident.__table__).compile(legacy_engine))
         old_incident_ddl = old_incident_ddl.replace("REFERENCES reporters (id)", "REFERENCES users (id)")
+        old_incident_ddl = old_incident_ddl.replace("latitude FLOAT,", "latitude FLOAT NOT NULL,")
+        old_incident_ddl = old_incident_ddl.replace("longitude FLOAT,", "longitude FLOAT NOT NULL,")
         connection.exec_driver_sql(old_incident_ddl)
         connection.execute(User.__table__.insert().values(
             id=1, name="Legacy Reporter", email="legacy@example.com",
@@ -370,6 +372,9 @@ def test_database_initialization_migrates_existing_user_owned_incidents_once():
             traffic_status="NORMAL", reporter_id=1,
         ))
     init_db(legacy_engine)
+    incident_columns = {column["name"]: column for column in inspect(legacy_engine).get_columns("incidents")}
+    assert incident_columns["latitude"]["nullable"] is True
+    assert incident_columns["longitude"]["nullable"] is True
     with legacy_engine.connect() as connection:
         incident_reporter_id = connection.scalar(select(Incident.__table__.c.reporter_id).where(
             Incident.__table__.c.id == "ACC-1001"
@@ -394,6 +399,8 @@ def test_health_and_incident_crud(client):
     assert client.get("/health").json() == {"status": "ok", "service": "accivoice-backend"}
     incident = create_incident(client)
     assert incident["incident_id"].startswith("ACC-")
+    assert incident["hospital"] is None
+    assert incident["hospital_status"] == "PENDING"
     assert incident["timeline"][0]["event"] == "ACCIDENT_REPORTED"
     progress = client.get(f"/api/incidents/{incident['incident_id']}", headers=client.reporter_headers).json()
     assert progress["location"] == "Kakkanad Junction"

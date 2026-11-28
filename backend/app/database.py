@@ -4,7 +4,8 @@ from collections.abc import Generator
 from datetime import datetime, timezone
 import hashlib
 
-from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy import MetaData, Table, create_engine, inspect, select, text
+from sqlalchemy.schema import CreateTable
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -32,6 +33,73 @@ SessionLocal = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False
 
 class Base(DeclarativeBase):
     pass
+
+
+def _make_incident_coordinates_nullable(target_engine: Engine) -> None:
+    columns = {column["name"]: column for column in inspect(target_engine).get_columns("incidents")}
+    coordinate_names = ("latitude", "longitude")
+    if not all(name in columns for name in coordinate_names):
+        return
+    if all(columns[name]["nullable"] for name in coordinate_names):
+        return
+    if target_engine.dialect.name == "postgresql":
+        with target_engine.begin() as connection:
+            connection.exec_driver_sql(
+                "ALTER TABLE incidents ALTER COLUMN latitude DROP NOT NULL, "
+                "ALTER COLUMN longitude DROP NOT NULL"
+            )
+        return
+    if target_engine.dialect.name != "sqlite":
+        return
+
+    # SQLite cannot drop NOT NULL in place. Rebuild from the reflected table so
+    # prototype columns, constraints, data, indexes, and triggers are retained.
+    with target_engine.connect() as connection:
+        sqlite_objects = connection.exec_driver_sql(
+            "SELECT sql FROM sqlite_master "
+            "WHERE tbl_name = 'incidents' AND type IN ('index', 'trigger') AND sql IS NOT NULL"
+        ).scalars().all()
+        connection.commit()
+        foreign_keys_enabled = bool(connection.exec_driver_sql("PRAGMA foreign_keys").scalar())
+        connection.commit()
+        connection.exec_driver_sql("PRAGMA foreign_keys=OFF")
+        connection.commit()
+        try:
+            with connection.begin():
+                source_metadata = MetaData()
+                existing = Table("incidents", source_metadata, autoload_with=connection)
+                replacement_metadata = MetaData()
+                inspector = inspect(connection)
+                for foreign_key in inspector.get_foreign_keys("incidents"):
+                    referred_table = foreign_key.get("referred_table")
+                    if referred_table and referred_table not in replacement_metadata.tables:
+                        Table(referred_table, replacement_metadata, autoload_with=connection)
+                replacement = existing.to_metadata(
+                    replacement_metadata,
+                    name="incidents_nullable_migration",
+                )
+                replacement.c.latitude.nullable = True
+                replacement.c.longitude.nullable = True
+                connection.execute(CreateTable(replacement))
+
+                quote = connection.dialect.identifier_preparer.quote
+                names = [quote(column.name) for column in existing.columns]
+                column_list = ", ".join(names)
+                connection.exec_driver_sql(
+                    f"INSERT INTO incidents_nullable_migration ({column_list}) "
+                    f"SELECT {column_list} FROM incidents"
+                )
+                connection.exec_driver_sql("DROP TABLE incidents")
+                connection.exec_driver_sql(
+                    "ALTER TABLE incidents_nullable_migration RENAME TO incidents"
+                )
+                for sql in sqlite_objects:
+                    connection.exec_driver_sql(sql)
+        finally:
+            connection.exec_driver_sql(
+                f"PRAGMA foreign_keys={'ON' if foreign_keys_enabled else 'OFF'}"
+            )
+            connection.commit()
 
 
 def get_db() -> Generator[Session, None, None]:
@@ -82,6 +150,7 @@ def init_db(target_engine: Engine = engine) -> None:
     if "reporter_id" not in {column["name"] for column in inspect(target_engine).get_columns("incidents")}:
         with target_engine.begin() as connection:
             connection.execute(text("ALTER TABLE incidents ADD COLUMN reporter_id INTEGER REFERENCES reporters(id)"))
+    _make_incident_coordinates_nullable(target_engine)
 
     # The auth feature originally pointed reporter_id at users. Preserve those
     # account-owned reports while moving the relationship to Reporter records.

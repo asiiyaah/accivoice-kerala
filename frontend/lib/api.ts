@@ -119,7 +119,7 @@ function normalizeIncident(b: BackendIncident): Incident {
     priority: PRIORITIES.includes(b.priority) ? b.priority : "MEDIUM",
     traffic_status,
     selected_hospital:
-      b.hospital_status !== "NOT_REQUIRED" && hospitalMsg ? hospitalMsg.split(HOSPITAL_SEP)[0] : null,
+      b.hospital?.name ?? (b.hospital_status !== "NOT_REQUIRED" && hospitalMsg ? hospitalMsg.split(HOSPITAL_SEP)[0] : null),
     selected_ambulance: ambulanceMsg ? ambulanceMsg.replace(AMBULANCE_DISPATCHED, "") : null,
     timeline,
     created_at: utc(b.created_at),

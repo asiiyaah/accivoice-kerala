@@ -116,7 +116,13 @@ export default function IncidentStatus() {
             name="Hospital"
             status={incident.hospital_status}
             stages={STAGES.hospital}
-            detail={incident.selected_hospital}
+            detail={
+              incident.hospital
+                ? `${incident.hospital.name} · ~${incident.hospital.distance_km.toFixed(1)} km away`
+                : incident.hospital_status === "PENDING"
+                  ? "Hospital assignment pending"
+                  : incident.selected_hospital
+            }
             pendingWhenNotRequired={incident.injury_reported}
           />
           <ServiceTracker icon="traffic" name="Traffic" status={incident.traffic_status} stages={STAGES.traffic} />

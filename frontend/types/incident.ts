@@ -11,7 +11,17 @@ export type AmbulanceStatus =
   | "EN_ROUTE"
   | "ARRIVED";
 
-export type HospitalStatus = "NOT_REQUIRED" | "NOTIFIED" | "ACCEPTED";
+export type HospitalStatus = "PENDING" | "NOT_REQUIRED" | "NOTIFIED" | "ACCEPTED" | "DECLINED";
+
+export interface AssignedHospital {
+  id: number;
+  name: string;
+  address: string;
+  latitude: number;
+  longitude: number;
+  /** Approximate straight-line distance, not driving distance. */
+  distance_km: number;
+}
 
 /**
  * Backend values are NORMAL | BLOCKED | DIVERSION_INITIATED. The frontend adds
@@ -62,6 +72,7 @@ export interface Incident {
   ambulance_status: AmbulanceStatus | string;
   hospital_status: HospitalStatus | string;
   traffic_status: TrafficStatus | string;
+  hospital?: AssignedHospital | null;
 
   selected_hospital?: string | null;
   selected_ambulance?: string | null;

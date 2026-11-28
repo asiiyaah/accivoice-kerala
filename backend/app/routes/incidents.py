@@ -10,6 +10,7 @@ from app.config import settings
 from app.database import get_db
 from app.models.incident import Incident, utc_now
 from app.models.incident_claim import IncidentClaim
+from app.models.hospital import Hospital
 from app.models.reporter import Reporter
 from app.models.user import User
 from app.routes.dependencies import get_current_user, get_optional_user, require_police_or_admin, require_reporter
@@ -18,12 +19,13 @@ from app.schemas.incident import (
     IncidentOut,
     IncidentStatus,
     Priority,
+    ReporterHospitalSummary,
     ReporterIncidentProgress,
     ReporterTimelineEvent,
 )
 from app.services.email import EmailService, get_email_service, incident_setup_url
 from app.services.reporters import find_or_create_reporter
-from app.services.hospital_assignment import select_hospital
+from app.services.hospital_service import distance_km, find_nearest_hospital
 from app.services.timeline import add_event
 
 router = APIRouter(prefix="/api/incidents", tags=["incidents"])
@@ -33,7 +35,9 @@ logger = logging.getLogger(__name__)
 
 def get_incident(db: Session, incident_id: str) -> Incident:
     incident = db.scalar(
-        select(Incident).options(selectinload(Incident.timeline)).where(Incident.id == incident_id)
+        select(Incident)
+        .options(selectinload(Incident.timeline), selectinload(Incident.hospital))
+        .where(Incident.id == incident_id)
     )
     if incident is None:
         raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
@@ -62,14 +66,8 @@ def create_incident(
         reporter_id=reporter.id,
         **payload.model_dump(exclude={"name", "phone", "email"}),
     )
-    assigned_hospital = select_hospital(db, incident.latitude, incident.longitude)
-    if assigned_hospital is not None:
-        incident.hospital_id = assigned_hospital.id
-        incident.hospital_status = "NOTIFIED"
     db.add(incident)
     add_event(db, incident, "ACCIDENT_REPORTED", f"Accident reported at {incident.location}")
-    if assigned_hospital is not None:
-        add_event(db, incident, "HOSPITAL_NOTIFIED", "Nearest active hospital notified")
     raw_claim_token: str | None = None
     now = utc_now()
     authenticated_owner = (
@@ -101,19 +99,42 @@ def create_incident(
         setup_url = incident_setup_url(raw_claim_token)
     claim.incident_id = incident.id
     db.add(claim)
+    incident_id = incident.id
     db.commit()
-    saved_incident = get_incident(db, incident.id)
+
+    # Save the valid emergency report before optional hospital discovery.
+    progress = reporter_progress(incident)
+    try:
+        nearest_hospital = find_nearest_hospital(db, incident.latitude, incident.longitude)
+        if nearest_hospital is not None:
+            hospital = nearest_hospital.hospital
+            incident.hospital_id = hospital.id
+            incident.hospital_status = "NOTIFIED"
+            add_event(db, incident, "HOSPITAL_ASSIGNED", f"Incident assigned to {hospital.name}")
+            add_event(db, incident, "HOSPITAL_NOTIFIED", "Nearest active hospital notified")
+            db.commit()
+            progress.hospital = _hospital_summary(hospital, nearest_hospital.distance_km)
+            progress.hospital_status = "NOTIFIED"
+            progress.updated_at = incident.updated_at
+            progress.timeline.extend(
+                ReporterTimelineEvent(timestamp=event.timestamp, event=event.event)
+                for event in incident.timeline[-2:]
+            )
+    except Exception:
+        db.rollback()
+        logger.warning("Nearby hospital assignment failed for incident %s", incident_id)
+
     try:
         email_service.send_incident_confirmation(
             recipient=payload.email,
-            incident_id=saved_incident.id,
-            status=saved_incident.status,
+            incident_id=incident_id,
+            status="REPORTED",
             setup_url=setup_url,
         )
     except Exception:
         # The report is already committed. Avoid logging the email body or claim URL.
-        logger.warning("Incident confirmation email delivery failed for %s", saved_incident.id)
-    return reporter_progress(saved_incident)
+        logger.warning("Incident confirmation email delivery failed for %s", incident_id)
+    return progress
 
 
 @router.get("", response_model=list[IncidentOut])
@@ -157,6 +178,19 @@ def _is_claimed_by(db: Session, incident_id: str, user_id: int) -> bool:
 
 
 def reporter_progress(incident: Incident) -> ReporterIncidentProgress:
+    hospital_summary = None
+    hospital = incident.hospital
+    if (
+        hospital is not None
+        and incident.latitude is not None
+        and incident.longitude is not None
+        and hospital.latitude is not None
+        and hospital.longitude is not None
+    ):
+        hospital_summary = _hospital_summary(
+            hospital,
+            distance_km(incident.latitude, incident.longitude, hospital.latitude, hospital.longitude),
+        )
     return ReporterIncidentProgress(
         incident_id=incident.id,
         location=incident.location,
@@ -165,10 +199,22 @@ def reporter_progress(incident: Incident) -> ReporterIncidentProgress:
         police_status=incident.police_status,
         ambulance_status=incident.ambulance_status,
         hospital_status=incident.hospital_status,
+        hospital=hospital_summary,
         traffic_status=incident.traffic_status,
         timeline=[ReporterTimelineEvent(timestamp=event.timestamp, event=event.event) for event in incident.timeline],
         created_at=incident.created_at,
         updated_at=incident.updated_at,
+    )
+
+
+def _hospital_summary(hospital: Hospital, distance: float) -> ReporterHospitalSummary:
+    return ReporterHospitalSummary(
+        id=hospital.id,
+        name=hospital.name,
+        address=hospital.address,
+        latitude=hospital.latitude,
+        longitude=hospital.longitude,
+        distance_km=round(distance, 2),
     )
 
 
@@ -180,7 +226,7 @@ def list_my_incidents(
     incidents = db.scalars(
         select(Incident)
         .join(IncidentClaim, IncidentClaim.incident_id == Incident.id)
-        .options(selectinload(Incident.timeline))
+        .options(selectinload(Incident.timeline), selectinload(Incident.hospital))
         .where(
             IncidentClaim.user_id == current_user.id,
             IncidentClaim.claimed_at.is_not(None),
@@ -199,7 +245,7 @@ def read_my_incident(
     incident = db.scalar(
         select(Incident)
         .join(IncidentClaim, IncidentClaim.incident_id == Incident.id)
-        .options(selectinload(Incident.timeline))
+        .options(selectinload(Incident.timeline), selectinload(Incident.hospital))
         .where(
             Incident.id == incident_id,
             IncidentClaim.user_id == current_user.id,

@@ -92,6 +92,13 @@ def test_hospital_incident_isolation_acceptance_and_ambulance_progress(client):
     })
     assert report.status_code == 201, report.text
     incident_id = report.json()["incident_id"]
+    assignment = report.json()["hospital"]
+    assert assignment["name"] == "Hospital A"
+    assert assignment["distance_km"] < 1
+    assert "email" not in assignment and "phone" not in assignment
+    assert [event["event"] for event in report.json()["timeline"]][-2:] == [
+        "HOSPITAL_ASSIGNED", "HOSPITAL_NOTIFIED",
+    ]
     with client.testing_session_factory() as db:
         incident = db.get(Incident, incident_id)
         assert incident.hospital_id == hospital_a["id"]
@@ -137,6 +144,7 @@ def test_hospital_incident_isolation_acceptance_and_ambulance_progress(client):
     reporter_progress = client.get(
         f"/api/incidents/{incident_id}", headers=client.reporter_headers
     ).json()
+    assert reporter_progress["hospital"] == assignment
     assert reporter_progress["hospital_status"] == "ACCEPTED"
     assert reporter_progress["ambulance_status"] == "ARRIVED"
     assert "transcript" not in reporter_progress
@@ -183,3 +191,41 @@ def test_hospital_decline_is_timeline_visible_and_rejects_ambulance_actions(clie
     assert client.post(
         f"/api/hospital/incidents/{incident_id}/ambulance/request", headers=headers, json={}
     ).status_code == 409
+
+
+def test_report_with_missing_coordinates_remains_unassigned_and_trackable(client):
+    report = client.post("/api/incidents", json={
+        "name": "Witness", "phone": "+15555550123", "email": "no-coordinates@example.com",
+        "location": "Near the old bridge",
+    })
+    assert report.status_code == 201, report.text
+    body = report.json()
+    assert body["hospital"] is None
+    assert body["hospital_status"] == "PENDING"
+    with client.testing_session_factory() as db:
+        stored = db.get(Incident, body["incident_id"])
+        assert stored.latitude is None
+        assert stored.longitude is None
+        assert stored.hospital_id is None
+        assert stored.status == "REPORTED"
+
+
+def test_hospital_locator_failure_does_not_undo_report(client, monkeypatch):
+    import app.routes.incidents as incident_routes
+
+    def broken_locator(*_args, **_kwargs):
+        raise RuntimeError("hospital database lookup failed")
+
+    monkeypatch.setattr(incident_routes, "find_nearest_hospital", broken_locator)
+    report = client.post("/api/incidents", json={
+        "name": "Witness", "phone": "+15555550123", "email": "lookup-failure@example.com",
+        "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567,
+    })
+    assert report.status_code == 201, report.text
+    assert report.json()["hospital"] is None
+    assert report.json()["hospital_status"] == "PENDING"
+    with client.testing_session_factory() as db:
+        stored = db.get(Incident, report.json()["incident_id"])
+        assert stored is not None
+        assert stored.hospital_id is None
+        assert stored.status == "REPORTED"

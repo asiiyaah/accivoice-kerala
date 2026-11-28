@@ -8,7 +8,7 @@ Priority = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
 IncidentStatus = Literal["REPORTED", "CONFIRMED", "RESPONDING", "RESOLVED"]
 PoliceStatus = Literal["PENDING", "DISPATCHED", "ARRIVED"]
 AmbulanceStatus = Literal["NOT_REQUIRED", "REQUESTED", "DISPATCHED", "EN_ROUTE", "ARRIVED"]
-HospitalStatus = Literal["NOT_REQUIRED", "NOTIFIED", "ACCEPTED", "DECLINED"]
+HospitalStatus = Literal["PENDING", "NOT_REQUIRED", "NOTIFIED", "ACCEPTED", "DECLINED"]
 TrafficStatus = Literal["NORMAL", "BLOCKED", "DIVERSION_INITIATED"]
 
 
@@ -20,8 +20,8 @@ class IncidentCreate(BaseModel):
     email: str = Field(min_length=6, max_length=320)
     transcript: str = ""
     location: str = Field(min_length=1, max_length=255)
-    latitude: float = Field(ge=-90, le=90)
-    longitude: float = Field(ge=-180, le=180)
+    latitude: float | None = Field(default=None, ge=-90, le=90)
+    longitude: float | None = Field(default=None, ge=-180, le=180)
     vehicles: list[str] = Field(default_factory=list)
     injury_reported: bool = False
     road_blocked: bool = False
@@ -67,8 +67,8 @@ class IncidentOut(BaseModel):
     id: str
     transcript: str
     location: str
-    latitude: float
-    longitude: float
+    latitude: float | None
+    longitude: float | None
     vehicles: list[str]
     injury_reported: bool
     road_blocked: bool
@@ -88,6 +88,15 @@ class ReporterTimelineEvent(BaseModel):
     event: str
 
 
+class ReporterHospitalSummary(BaseModel):
+    id: int
+    name: str
+    address: str
+    latitude: float
+    longitude: float
+    distance_km: float
+
+
 class ReporterIncidentProgress(BaseModel):
     incident_id: str
     location: str
@@ -96,6 +105,7 @@ class ReporterIncidentProgress(BaseModel):
     police_status: PoliceStatus
     ambulance_status: AmbulanceStatus
     hospital_status: HospitalStatus
+    hospital: ReporterHospitalSummary | None = None
     traffic_status: TrafficStatus
     timeline: list[ReporterTimelineEvent]
     created_at: datetime

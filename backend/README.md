@@ -54,7 +54,7 @@ HOSPITAL ── acceptance and ambulance flow ──┘
 ADMIN ───── hospital and hospital-user management
 ```
 
-Incidents are assigned by the backend to the nearest active hospital with coordinates. If no eligible hospital exists, the incident remains unassigned with `hospital_status=NOT_REQUIRED`. Assignment creates a `HOSPITAL_NOTIFIED` timeline event. Hospitals can accept or decline; acceptance enables the ordered ambulance states `REQUESTED → DISPATCHED → EN_ROUTE → ARRIVED`. Each transition is recorded with its actor role and ID. Reporter progress shows event names and timestamps only; it omits event messages and incident medical details. A declined hospital remains associated with the incident and visible in its list for future manual follow-up.
+Incident coordinates are the source for hospital lookup; the location label is stored for display, and the reporter never selects a hospital. The backend finds the nearest active hospital with valid coordinates using approximate straight-line Haversine distance. If coordinates are missing, no eligible hospital exists, or lookup fails, the incident is still saved with `hospital_id=null` and `hospital_status=PENDING`. When assigned, guest-report and reporter-tracking responses include a safe hospital summary and approximate distance, and timeline events record `HOSPITAL_ASSIGNED` and `HOSPITAL_NOTIFIED`. Hospitals can accept or decline; acceptance enables the ordered ambulance states `REQUESTED → DISPATCHED → EN_ROUTE → ARRIVED`. Each transition is recorded with its actor role and ID. Reporter progress shows event names and timestamps only; it omits event messages and incident medical details. A declined hospital remains associated with the incident and visible in its list for future manual follow-up.
 
 Only `POLICE` can update police and traffic states or resolve incidents. Only the hospital assigned to an incident can accept, decline, or update its ambulance state. Police update routes for hospital and ambulance states return HTTP 403. Hospital users cannot access `/api/admin/*` or incidents assigned to another hospital. `ADMIN` can view the global incident dashboard and manage hospitals and hospital users.
 
@@ -258,7 +258,7 @@ All JSON status values are uppercase. Invalid fields and status values return HT
 | POST | `/api/incidents/{id}/resolve` | Resolve an incident |
 | GET | `/api/facilities/nearby?latitude=10.01&longitude=76.35&radius_km=25&type=hospital` | Find nearest mock facilities |
 
-Incident creation accepts `name`, `phone`, `email`, `transcript`, `location`, `latitude`, `longitude`, `vehicles`, `injury_reported`, `road_blocked`, and `priority`. Priority values are `LOW`, `MEDIUM`, `HIGH`, and `CRITICAL`. A created incident starts as `REPORTED`; its ID is generated as `ACC-1001`, `ACC-1002`, and so on. Reporter-facing create and tracking responses use the progress-only schema.
+Incident creation accepts `name`, `phone`, `email`, `transcript`, `location`, optional `latitude` and `longitude`, `vehicles`, `injury_reported`, `road_blocked`, and `priority`. Priority values are `LOW`, `MEDIUM`, `HIGH`, and `CRITICAL`. A created incident starts as `REPORTED`; its ID is generated as `ACC-1001`, `ACC-1002`, and so on. Reporter-facing create and tracking responses use the progress-only schema, including the selected hospital's name, address, coordinates, and approximate straight-line distance when assigned. The response never includes hospital staff or user data.
 
 Example requests from PowerShell:
 
@@ -279,7 +279,7 @@ Police and traffic updates use `status`. The combined and voice updates accept p
 
 ## Database and development
 
-SQLAlchemy creates the database tables at app startup for both SQLite and PostgreSQL. The incident table stores `vehicles` as JSON; `incident_events` stores each state change and optional actor role/ID. Existing prototype databases receive nullable hospital assignment columns, hospital account activity state, timeline actor fields, and the reporter relationship compatibility update at startup. This demo uses automatic table creation and additive compatibility updates; it does not use a migration framework. Response workflows are simulated and are not connected to emergency dispatch systems.
+SQLAlchemy creates the database tables at app startup for both SQLite and PostgreSQL. The incident table stores `vehicles` as JSON; `incident_events` stores each state change and optional actor role/ID. Existing prototype databases receive nullable hospital assignment and coordinate columns, hospital account activity state, timeline actor fields, and the reporter relationship compatibility update at startup. SQLite incident coordinates are migrated to nullable columns while preserving existing data and indexes. This demo uses automatic table creation and small compatibility updates; it does not use a migration framework. Response workflows are simulated and are not connected to emergency dispatch systems.
 
 Run the test suite from `backend`:
 
