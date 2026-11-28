@@ -1,0 +1,129 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import Icon from "@/components/Icon";
+import LocationChip from "@/components/LocationChip";
+import { Brand } from "@/components/ReportHeader";
+import { USE_MOCK } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
+import { useReport } from "@/lib/report-store";
+
+const HOW = [
+  { n: "01", t: "Speak", d: "Malayalam, Manglish or English" },
+  { n: "02", t: "Check", d: "Confirm what we understood" },
+  { n: "03", t: "Help moves", d: "Police, ambulance, hospital" },
+];
+
+export default function Home() {
+  const router = useRouter();
+  const { report, reset } = useReport();
+  const { user } = useAuth();
+
+  function startReport() {
+    reset();
+    router.push("/report");
+  }
+
+  return (
+    <main className="flex flex-1 flex-col">
+      <header className="flex items-center justify-between">
+        <span className="lg:hidden"><Brand /></span>
+        <span className="hidden text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3 lg:inline">Report an accident</span>
+        <span className="flex items-center gap-2">
+          <span
+            title={USE_MOCK ? "Demo mode — simulated data" : "Connected to live backend"}
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-go" />
+            {USE_MOCK ? "Demo" : "Live"}
+          </span>
+          <Link
+            href={user?.role === "reporter" ? "/reporter" : "/reporter/login"}
+            className="rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white"
+          >
+            {user?.role === "reporter" ? "My reports" : "Sign in"}
+          </Link>
+        </span>
+      </header>
+
+      <section className="mt-10 animate-rise lg:mt-8">
+        <p lang="ml" className="font-display text-[44px] font-bold leading-[1.05] tracking-tight lg:hidden">
+          അപകടം
+          <br />
+          കണ്ടോ?
+        </p>
+        <h1 className="mt-3 max-w-[18rem] text-lg font-medium leading-snug text-ink-2 lg:mt-0">
+          Saw an accident? <span className="text-ink">Just say what you see.</span> We&apos;ll get the
+          right help moving.
+        </h1>
+        <div className="mt-4">
+          <LocationChip />
+        </div>
+      </section>
+
+      <section className="relative my-8 flex flex-1 items-center justify-center">
+        <span className="absolute h-64 w-64 animate-ring rounded-full border-2 border-signal/40" aria-hidden />
+        <span
+          className="absolute h-64 w-64 animate-ring rounded-full border-2 border-signal/40 [animation-delay:-1.2s]"
+          aria-hidden
+        />
+        <button
+          type="button"
+          onClick={startReport}
+          className="group relative flex h-60 w-60 flex-col items-center justify-center gap-2 rounded-full bg-signal text-white shadow-[0_24px_50px_-18px_rgb(181_35_19/0.75),inset_0_-8px_0_rgb(0_0_0/0.18),inset_0_6px_0_rgb(255_255_255/0.12)] transition active:scale-[0.96] active:shadow-[inset_0_-3px_0_rgb(0_0_0/0.2)]"
+        >
+          <span className="grid h-16 w-16 place-items-center rounded-full bg-white/15 ring-1 ring-white/25">
+            <Icon name="mic" className="h-9 w-9" strokeWidth={2.2} />
+          </span>
+          <span className="font-display text-[30px] font-bold leading-none tracking-tight">
+            Report
+            <br />
+            accident
+          </span>
+          <span className="text-xs font-bold uppercase tracking-[0.18em] text-white/75">Tap &amp; speak</span>
+        </button>
+      </section>
+
+      <ol className="grid grid-cols-3 gap-2 lg:hidden">
+        {HOW.map((h) => (
+          <li key={h.n} className="rounded-xl border border-line bg-card/70 p-3">
+            <p className="font-mono text-[11px] font-bold text-signal">{h.n}</p>
+            <p className="mt-1 text-sm font-bold leading-tight">{h.t}</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-ink-3">{h.d}</p>
+          </li>
+        ))}
+      </ol>
+
+      {report.incidentId && (
+        <Link
+          href={`/incidents/${report.incidentId}`}
+          className="mt-3 flex items-center justify-between rounded-xl bg-ink px-4 py-3.5 text-white"
+        >
+          <span className="text-sm">
+            Your report <span className="font-mono font-bold text-hazard">{report.incidentId}</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-sm font-bold">
+            Track <Icon name="arrow" className="h-4 w-4" />
+          </span>
+        </Link>
+      )}
+
+      <a
+        href="tel:112"
+        className="mt-3 flex lg:hidden items-stretch overflow-hidden rounded-xl border border-ink/80 bg-card"
+      >
+        <span className="hazard w-3 shrink-0" aria-hidden />
+        <span className="flex flex-1 items-center justify-between px-4 py-3">
+          <span className="text-sm text-ink-2">
+            Someone in immediate danger?
+            <span className="block font-bold text-ink">Call emergency services</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-2 font-mono text-lg font-bold text-white">
+            <Icon name="phone" className="h-4 w-4" /> 112
+          </span>
+        </span>
+      </a>
+    </main>
+  );
+}

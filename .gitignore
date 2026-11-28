@@ -8,3 +8,6 @@ __pycache__/
 venv/
 .env
 *.db
+next-env.d.ts
+*.tsbuildinfo
+.env.local

@@ -1,0 +1,216 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import Icon from "@/components/Icon";
+import ReportHeader from "@/components/ReportHeader";
+import VoiceButton, { type VoiceLang } from "@/components/VoiceButton";
+import Waveform from "@/components/Waveform";
+import { analyze } from "@/lib/api";
+import { useReport } from "@/lib/report-store";
+
+export default function Listening() {
+  const router = useRouter();
+  const { report, ready, update } = useReport();
+  const [text, setText] = useState("");
+  const [lang, setLang] = useState<VoiceLang>("ml-IN");
+  const [micOn, setMicOn] = useState(false);
+  const [typing, setTyping] = useState(false); // text arriving (e.g. from Wispr Flow)
+  const [seconds, setSeconds] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const textRef = useRef<HTMLTextAreaElement>(null);
+  const baseRef = useRef(""); // text present before the current mic session
+  const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  // Restore a transcript if the witness comes back from the review screen.
+  useEffect(() => {
+    if (ready && report.transcript) setText(report.transcript);
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Keep the text box focused so Wispr Flow dictation lands in it.
+  useEffect(() => textRef.current?.focus(), []);
+
+  useEffect(() => {
+    if (!micOn) return;
+    setSeconds(0);
+    const t = setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, [micOn]);
+
+  const pulse = useCallback(() => {
+    setTyping(true);
+    clearTimeout(typingTimer.current);
+    typingTimer.current = setTimeout(() => setTyping(false), 1200);
+  }, []);
+
+  const onListeningChange = useCallback((on: boolean) => {
+    setMicOn(on);
+    if (on) baseRef.current = textRef.current?.value.trim() ?? "";
+  }, []);
+
+  const onTranscript = useCallback(
+    (spoken: string) => {
+      setText(baseRef.current ? `${baseRef.current} ${spoken}` : spoken);
+      pulse();
+    },
+    [pulse],
+  );
+
+  async function submit() {
+    const transcript = text.trim();
+    if (!transcript || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const analysis = await analyze(transcript);
+      update({ transcript, analysis, incidentId: null });
+      router.push("/report/review");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Something went wrong");
+      setBusy(false);
+    }
+  }
+
+  const active = micOn || typing;
+  const words = text.trim() ? text.trim().split(/\s+/).length : 0;
+  const clock = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+
+  return (
+    <div className="fixed inset-0 overflow-y-auto bg-night text-white">
+      <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-6 pt-4">
+        <ReportHeader
+          back={{ href: "/report" }}
+          step={0}
+          tone="dark"
+          right={<LangToggle lang={lang} onChange={setLang} disabled={micOn} />}
+        />
+
+        <section className="mt-8 flex flex-1 flex-col">
+          <div className="flex items-center justify-between">
+            <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em]">
+              <span className={`h-2 w-2 rounded-full ${active ? "animate-pulse bg-signal" : "bg-white/30"}`} />
+              <span className={active ? "text-white" : "text-white/50"}>
+                {busy ? "Understanding" : active ? "Listening" : "Ready"}
+              </span>
+            </p>
+            <p className="font-mono text-xs text-white/40">
+              {micOn ? clock : `${words} word${words === 1 ? "" : "s"}`}
+            </p>
+          </div>
+
+          <h1 className="mt-3 font-display text-[32px] font-bold leading-[1.05] tracking-tight">
+            {text ? "Keep going, or tap Done." : "What happened?"}
+          </h1>
+
+          <div className="mt-5">
+            <Waveform active={active && !busy} />
+          </div>
+
+          <label htmlFor="transcript" className="sr-only">Your description</label>
+          <textarea
+            id="transcript"
+            ref={textRef}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              pulse();
+            }}
+            placeholder="Start speaking — your words appear here…"
+            className="mt-5 min-h-44 flex-1 resize-none bg-transparent font-display text-[22px] leading-snug text-white caret-signal outline-none placeholder:text-white/25"
+          />
+
+          <p className="mt-2 flex items-start gap-2 rounded-xl border border-night-line bg-night-2 px-3 py-2.5 text-xs leading-relaxed text-white/55">
+            <Icon name="mic" className="mt-px h-3.5 w-3.5 shrink-0 text-hazard" />
+            <span>
+              <b className="text-white/80">Using Wispr Flow?</b> Hold your dictation key and speak — the
+              text lands here. Otherwise, tap the mic.
+            </span>
+          </p>
+
+          {error && (
+            <p role="alert" className="mt-3 rounded-xl bg-signal/15 p-3 text-sm font-medium text-red-200">
+              {error}
+            </p>
+          )}
+        </section>
+
+        <div className="mt-6 flex items-center gap-4">
+          <VoiceButton
+            size="md"
+            tone="dark"
+            lang={lang}
+            onTranscript={onTranscript}
+            onListeningChange={onListeningChange}
+          />
+          <button
+            type="button"
+            onClick={submit}
+            disabled={!text.trim() || busy}
+            className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-signal py-[18px] text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.22)] transition active:translate-y-px disabled:bg-night-line disabled:text-white/35 disabled:shadow-none"
+          >
+            {busy ? (
+              <>
+                <Spinner /> Understanding…
+              </>
+            ) : (
+              <>
+                Done speaking <Icon name="arrow" className="h-5 w-5" />
+              </>
+            )}
+          </button>
+        </div>
+        {text && !busy && (
+          <button
+            type="button"
+            onClick={() => {
+              setText("");
+              textRef.current?.focus();
+            }}
+            className="mt-3 self-center text-xs font-semibold text-white/40 underline-offset-4 hover:underline"
+          >
+            Clear and start over
+          </button>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function Spinner() {
+  return <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" aria-hidden />;
+}
+
+function LangToggle({
+  lang,
+  onChange,
+  disabled,
+}: {
+  lang: VoiceLang;
+  onChange: (l: VoiceLang) => void;
+  disabled?: boolean;
+}) {
+  const opts: { value: VoiceLang; label: string }[] = [
+    { value: "ml-IN", label: "മലയാളം" },
+    { value: "en-IN", label: "English" },
+  ];
+  return (
+    <div role="radiogroup" aria-label="Speech language" className="flex rounded-full bg-night-2 p-1 text-xs ring-1 ring-night-line">
+      {opts.map((o) => (
+        <button
+          key={o.value}
+          type="button"
+          role="radio"
+          aria-checked={lang === o.value}
+          disabled={disabled}
+          onClick={() => onChange(o.value)}
+          className={`rounded-full px-3 py-1.5 font-bold transition ${
+            lang === o.value ? "bg-white text-night" : "text-white/50"
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}

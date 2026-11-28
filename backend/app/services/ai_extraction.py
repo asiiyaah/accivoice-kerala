@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
 from app.services.language_service import detect_language
+from app.services.text_normalizer import normalize_for_extraction
 
 CORRECTION_MARKER = re.compile(r"\bCorrection\s+from\s+witness\s*:", re.IGNORECASE)
 
@@ -74,17 +74,6 @@ CRITICAL_PATTERNS = (
 )
 
 
-@dataclass
-class ExtractionFacts:
-    location: str | None
-    vehicles: list[str]
-    injury_reported: bool
-    road_blocked: bool
-    injury_mentioned: bool
-    road_blocked_mentioned: bool
-    uncertain_fields: list[str]
-
-
 def _matches(text: str, patterns: tuple[str, ...]) -> bool:
     lowered = text.lower()
     return any(re.search(pattern, lowered) if pattern.startswith(r"\b") else pattern in lowered for pattern in patterns)
@@ -119,6 +108,20 @@ def _extract_location(text: str) -> str | None:
     return None
 
 
+def _location_is_incomplete(text: str, location: str | None) -> bool:
+    if location is None:
+        return False
+    if re.fullmatch(r"(?:the |a |an )?(?:junction|scene|roadside|area|place|nearby)", location, re.IGNORECASE):
+        return True
+    return bool(
+        re.search(
+            r"\b(?:near|at)\s+(?:the\s+|a\s+)?(?:junction|scene|roadside)(?:[.!?;,\n]|$)",
+            text,
+            re.IGNORECASE,
+        )
+    )
+
+
 def _extract_vehicles(text: str) -> list[str]:
     found: list[str] = []
     lowered = text.lower()
@@ -139,19 +142,36 @@ def _is_uncertain(text: str, field: str) -> bool:
     if field == "vehicles":
         return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:vehicle|involved|what)\b", text, re.IGNORECASE))
     if field == "location":
-        return bool(re.search(r"\b(?:not sure|unsure|uncertain|unclear)\b.{0,50}\b(?:where|location|place)\b", text, re.IGNORECASE))
+        return bool(
+            re.search(r"\b(?:not sure|unsure|uncertain|unclear)\b.{0,50}\b(?:where|location|place)\b", text, re.IGNORECASE)
+            or re.search(r"\b(?:near|at)\s+(?:the\s+|a\s+)?(?:junction|scene|roadside)(?:[.!?;,\n]|$)", text, re.IGNORECASE)
+        )
     if field == "injury_reported":
-        return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:injur\w*|hurt|wound\w*)\b", text, re.IGNORECASE))
+        uncertainty = r"\b(?:may|might|maybe|possibly|could be|not sure|unsure|uncertain)\b"
+        injury = r"\b(?:injur\w*|hurt|wound\w*|bleed\w*)\b"
+        return bool(
+            re.search(rf"{uncertainty}.{{0,70}}{injury}", text, re.IGNORECASE)
+            or re.search(rf"{injury}.{{0,70}}{uncertainty}", text, re.IGNORECASE)
+            or re.search(rf"{injury}[^.!\n]{{0,40}}\?", text, re.IGNORECASE)
+            or re.search(r"(?:പരിക്കുണ്ടോ|പരിക്കേറ്റിട്ടുണ്ടോ|injury\s+undo)\s*\?*", text, re.IGNORECASE)
+        )
     if field == "road_blocked":
-        return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:road|traffic|block\w*|obstruction)\b", text, re.IGNORECASE))
+        uncertainty = r"\b(?:may|might|maybe|possibly|could be|not sure|unsure|uncertain)\b"
+        blockage = r"\b(?:road|traffic|block\w*|obstruction)\b"
+        return bool(
+            re.search(rf"{uncertainty}.{{0,70}}{blockage}", text, re.IGNORECASE)
+            or re.search(rf"{blockage}.{{0,70}}{uncertainty}", text, re.IGNORECASE)
+            or re.search(rf"{blockage}[^.!\n]{{0,40}}\?", text, re.IGNORECASE)
+            or re.search(r"(?:തടസ്സമുണ്ടോ|ഗതാഗത തടസ്സമുണ്ടോ|block\s+aano)\s*\?*", text, re.IGNORECASE)
+        )
     return False
 
 
 def extract_accident_information(transcript: str) -> dict[str, object]:
     """Extract known fields using transparent rules; this is not an AI provider call."""
     sections = CORRECTION_MARKER.split(transcript)
-    original = sections[0]
-    corrections = sections[1:]
+    original = normalize_for_extraction(sections[0])
+    corrections = [normalize_for_extraction(section) for section in sections[1:]]
     location = _extract_location(original)
     vehicles = _extract_vehicles(original)
     injury_reported = False if _matches(original, INJURY_NEGATIVE) else _matches(original, INJURY_POSITIVE)
@@ -159,6 +179,8 @@ def extract_accident_information(transcript: str) -> dict[str, object]:
     road_blocked = False if _matches(original, ROAD_NEGATIVE) else _matches(original, ROAD_POSITIVE)
     road_mentioned = _matches(original, ROAD_NEGATIVE) or _matches(original, ROAD_POSITIVE)
     uncertain_fields = {field for field in ("location", "vehicles", "injury_reported", "road_blocked") if _is_uncertain(original, field)}
+    if _location_is_incomplete(original, location):
+        uncertain_fields.add("location")
     if "location" in uncertain_fields:
         location = None
     if "vehicles" in uncertain_fields:
@@ -240,4 +262,11 @@ def extract_accident_information(transcript: str) -> dict[str, object]:
 
 def is_critical_report(transcript: str) -> bool:
     """Recognize only explicit immediate danger language for CRITICAL priority."""
-    return _matches(transcript, CRITICAL_PATTERNS)
+    normalized = normalize_for_extraction(transcript)
+    normalized = re.sub(
+        r"\b(?:not\s+(?:unconscious|trapped|in\s+critical\s+condition)|no\s+(?:heavy|severe)\s+bleeding)\b",
+        " ",
+        normalized,
+        flags=re.IGNORECASE,
+    )
+    return _matches(normalized, CRITICAL_PATTERNS)

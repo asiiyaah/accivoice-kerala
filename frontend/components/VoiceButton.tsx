@@ -1,0 +1,149 @@
+"use client";
+
+/**
+ * Basic mic button using the browser Web Speech API.
+ * Primary voice input is Wispr Flow, which types into whatever text field is
+ * focused — this button is a fallback for devices without Wispr Flow.
+ *
+ * Contract (keep stable if replacing): onTranscript(text) is called with the
+ * full recognised text so far; onListeningChange reports start/stop.
+ */
+import { useEffect, useRef, useState } from "react";
+import Icon from "./Icon";
+
+export type VoiceLang = "ml-IN" | "en-IN";
+
+interface Props {
+  onTranscript: (text: string) => void;
+  onListeningChange?: (listening: boolean) => void;
+  lang?: VoiceLang;
+  size?: "lg" | "md";
+  label?: string;
+  tone?: "light" | "dark";
+}
+
+// Minimal typings — the Web Speech API isn't in TypeScript's DOM lib.
+interface RecognitionResultEvent {
+  resultIndex: number;
+  results: ArrayLike<{ isFinal: boolean; 0: { transcript: string } }>;
+}
+interface Recognition {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((e: RecognitionResultEvent) => void) | null;
+  onend: (() => void) | null;
+  onerror: ((e: { error: string }) => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+type RecognitionCtor = new () => Recognition;
+
+function getRecognition(): RecognitionCtor | null {
+  if (typeof window === "undefined") return null;
+  const w = window as unknown as {
+    SpeechRecognition?: RecognitionCtor;
+    webkitSpeechRecognition?: RecognitionCtor;
+  };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+}
+
+export default function VoiceButton({
+  onTranscript,
+  onListeningChange,
+  lang = "en-IN",
+  size = "lg",
+  label,
+  tone = "light",
+}: Props) {
+  const [supported, setSupported] = useState(true);
+  const [listening, setListening] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const recRef = useRef<Recognition | null>(null);
+  const finalRef = useRef("");
+
+  useEffect(() => {
+    setSupported(getRecognition() !== null);
+    return () => recRef.current?.stop();
+  }, []);
+
+  useEffect(() => onListeningChange?.(listening), [listening, onListeningChange]);
+
+  function start() {
+    const Ctor = getRecognition();
+    if (!Ctor) return;
+    setError(null);
+    finalRef.current = "";
+    const rec = new Ctor();
+    rec.lang = lang;
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.onresult = (e) => {
+      let interim = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const r = e.results[i];
+        if (r.isFinal) finalRef.current += r[0].transcript + " ";
+        else interim += r[0].transcript;
+      }
+      onTranscript((finalRef.current + interim).trim());
+    };
+    rec.onerror = (e) => {
+      if (e.error === "not-allowed") setError("Microphone permission denied");
+      else if (e.error !== "no-speech" && e.error !== "aborted") setError("Couldn't hear that — try again");
+    };
+    rec.onend = () => setListening(false);
+    recRef.current = rec;
+    rec.start();
+    setListening(true);
+  }
+
+  function stop() {
+    recRef.current?.stop();
+    setListening(false);
+  }
+
+  if (!supported) return null;
+
+  const lg = size === "lg";
+  const dark = tone === "dark";
+
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <button
+        type="button"
+        onClick={listening ? stop : start}
+        aria-pressed={listening}
+        aria-label={listening ? "Stop listening" : label ?? "Start speaking"}
+        className={`relative grid ${lg ? "h-24 w-24" : "h-14 w-14"} place-items-center rounded-full transition active:scale-95 ${
+          listening
+            ? "bg-signal text-white shadow-[0_0_0_6px_rgb(226_50_31/0.25)]"
+            : dark
+              ? "bg-white text-night"
+              : "bg-ink text-white"
+        }`}
+      >
+        {listening && (
+          <>
+            <span className="absolute inset-0 animate-ring rounded-full bg-signal" aria-hidden />
+            <span className="absolute inset-0 animate-ring rounded-full bg-signal [animation-delay:-1.2s]" aria-hidden />
+          </>
+        )}
+        {listening ? (
+          <span className={`relative ${lg ? "h-7 w-7" : "h-4 w-4"} rounded-[5px] bg-white`} />
+        ) : (
+          <MicIcon className={`relative ${lg ? "h-10 w-10" : "h-6 w-6"}`} />
+        )}
+      </button>
+      {lg && (
+        <span className={`text-sm font-semibold ${dark ? "text-white/60" : "text-ink-2"}`}>
+          {listening ? "Listening — tap to stop" : label ?? "Tap to speak"}
+        </span>
+      )}
+      {error && <span className="text-sm font-semibold text-signal">{error}</span>}
+    </div>
+  );
+}
+
+export function MicIcon({ className = "" }: { className?: string }) {
+  return <Icon name="mic" className={className} strokeWidth={2.1} />;
+}

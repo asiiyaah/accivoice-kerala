@@ -1,0 +1,122 @@
+export type Priority = "CRITICAL" | "HIGH" | "MEDIUM" | "LOW";
+
+export type IncidentStatus = "REPORTED" | "CONFIRMED" | "RESPONDING" | "RESOLVED";
+
+export type PoliceStatus = "PENDING" | "DISPATCHED" | "ARRIVED";
+
+export type AmbulanceStatus =
+  | "NOT_REQUIRED"
+  | "REQUESTED"
+  | "DISPATCHED"
+  | "EN_ROUTE"
+  | "ARRIVED";
+
+export type HospitalStatus = "NOT_REQUIRED" | "NOTIFIED" | "ACCEPTED";
+
+/**
+ * Backend values are NORMAL | BLOCKED | DIVERSION_INITIATED. The frontend adds
+ * NOT_REQUIRED for "no blockage was ever reported" (see normalizeIncident in lib/api).
+ */
+export type TrafficStatus = "NOT_REQUIRED" | "BLOCKED" | "DIVERSION_INITIATED" | "NORMAL";
+
+/** Output of POST /api/analyze — what the AI understood from the transcript. */
+export interface AccidentAnalysis {
+  transcript: string;
+  location: string | null;
+  vehicles: string[];
+  injury_reported: boolean;
+  road_blocked: boolean;
+  priority: Priority;
+  /** Facts the witness never mentioned (false here means "unknown", not "no"). */
+  missing_fields?: AnalysisField[];
+  /** Facts mentioned but unclear ("I think…", "not sure if…"). */
+  uncertain_fields?: string[];
+}
+
+export type AnalysisField = "location" | "vehicles" | "injury_reported" | "road_blocked";
+
+export interface TimelineEvent {
+  time: string; // ISO timestamp
+  event: string;
+  actor?: string; // e.g. "Witness", "Control room", "Officer (voice)"
+  code?: string; // backend event code, e.g. "POLICE_STATUS_UPDATED"
+}
+
+/** Shared incident object (matches the backend data contract in README). */
+export interface Incident {
+  id: string;
+  transcript: string;
+
+  location: string;
+  latitude?: number | null;
+  longitude?: number | null;
+
+  vehicles: string[];
+  injury_reported: boolean;
+  road_blocked: boolean;
+  priority: Priority;
+
+  status: IncidentStatus | string;
+
+  police_status: PoliceStatus | string;
+  ambulance_status: AmbulanceStatus | string;
+  hospital_status: HospitalStatus | string;
+  traffic_status: TrafficStatus | string;
+
+  selected_hospital?: string | null;
+  selected_ambulance?: string | null;
+
+  timeline?: TimelineEvent[];
+
+  reporter_name?: string | null;
+  reporter_phone?: string | null;
+  reporter_email?: string | null;
+
+  created_at: string;
+  updated_at: string;
+}
+
+/** Optional reporter contact details, collected after the witness confirms. */
+export interface ReporterContact {
+  reporter_name?: string | null;
+  reporter_phone?: string | null;
+  reporter_email?: string | null;
+}
+
+/** Body for POST /api/incidents — a witness-confirmed analysis (+ device location if shared). */
+export type CreateIncidentRequest = AccidentAnalysis &
+  ReporterContact & {
+    latitude?: number | null;
+    longitude?: number | null;
+  };
+
+/** Body for PATCH /api/incidents/{id}/response — only the fields that change. */
+export type ResponseUpdate = Partial<
+  Pick<
+    Incident,
+    | "police_status"
+    | "ambulance_status"
+    | "hospital_status"
+    | "traffic_status"
+    | "selected_hospital"
+    | "selected_ambulance"
+  >
+>;
+
+/** Result of POST /api/incidents/{id}/voice-update. */
+export interface VoiceUpdateResult {
+  applied: ResponseUpdate;
+  incident: Incident;
+}
+
+export type FacilityType = "hospital" | "ambulance" | "police";
+
+export interface Facility {
+  id: string;
+  name: string;
+  type: FacilityType;
+  latitude: number;
+  longitude: number;
+}
+
+export type NearbyFacility = Facility & { distance: number };
