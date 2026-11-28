@@ -1,7 +1,8 @@
+import re
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 Priority = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
 IncidentStatus = Literal["REPORTED", "CONFIRMED", "RESPONDING", "RESOLVED"]
@@ -14,6 +15,9 @@ TrafficStatus = Literal["NORMAL", "BLOCKED", "DIVERSION_INITIATED"]
 class IncidentCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    name: str = Field(min_length=1, max_length=128)
+    phone: str = Field(min_length=7, max_length=32)
+    email: str = Field(min_length=6, max_length=320)
     transcript: str = ""
     location: str = Field(min_length=1, max_length=255)
     latitude: float = Field(ge=-90, le=90)
@@ -22,6 +26,33 @@ class IncidentCreate(BaseModel):
     injury_reported: bool = False
     road_blocked: bool = False
     priority: Priority = "MEDIUM"
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        name = value.strip()
+        if not name:
+            raise ValueError("Name cannot be blank")
+        return name
+
+    @field_validator("phone")
+    @classmethod
+    def validate_phone(cls, value: str) -> str:
+        phone = value.strip()
+        if not re.fullmatch(r"\+?[0-9][0-9\s().-]{5,29}", phone):
+            raise ValueError("A valid phone number is required")
+        digits = re.sub(r"\D", "", phone)
+        if not 7 <= len(digits) <= 20:
+            raise ValueError("A valid phone number is required")
+        return ("+" if phone.startswith("+") else "") + digits
+
+    @field_validator("email")
+    @classmethod
+    def normalize_email(cls, value: str) -> str:
+        email = value.strip().lower()
+        if not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+            raise ValueError("A valid email address is required")
+        return email
 
 
 class IncidentEventOut(BaseModel):
@@ -50,3 +81,22 @@ class IncidentOut(BaseModel):
     created_at: datetime
     updated_at: datetime
     timeline: list[IncidentEventOut]
+
+
+class ReporterTimelineEvent(BaseModel):
+    timestamp: datetime
+    event: str
+
+
+class ReporterIncidentProgress(BaseModel):
+    incident_id: str
+    location: str
+    priority: Priority
+    status: IncidentStatus
+    police_status: PoliceStatus
+    ambulance_status: AmbulanceStatus
+    hospital_status: HospitalStatus
+    traffic_status: TrafficStatus
+    timeline: list[ReporterTimelineEvent]
+    created_at: datetime
+    updated_at: datetime

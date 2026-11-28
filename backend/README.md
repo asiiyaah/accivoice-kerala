@@ -39,6 +39,8 @@ Open `http://127.0.0.1:8000/docs` for interactive API documentation. CORS allows
 
 ## Authentication and roles
 
+The reporting flow is guest-first: a witness can submit an incident and contact details without creating an account. A Reporter contact record is created or reused, then associated with the Incident. A login account is optional and can be created later from the secure link in the confirmation email. Reporter contact identity and User login identity remain separate; knowing an email, phone number, or incident ID never grants tracking access.
+
 All auth settings come from the environment. `JWT_SECRET_KEY` must be at least 32 characters; replace the local example with a securely generated secret in production. `JWT_ALGORITHM` defaults to `HS256`, and `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` defaults to 60. Render should provide a strong `JWT_SECRET_KEY` as a separate environment variable from `DATABASE_URL`.
 
 Public registration creates `REPORTER` accounts only. The `POLICE` role is assigned only by the local seed command or an administrator-managed database process; clients cannot select a role during registration. Passwords use Argon2 hashes, and hashes are never returned by the API.
@@ -48,6 +50,47 @@ Public registration creates `REPORTER` accounts only. The `POLICE` role is assig
 | POST | `/api/auth/register` | Public | Create a reporter account and receive a token |
 | POST | `/api/auth/login` | Public | Verify credentials and receive a token |
 | GET | `/api/auth/me` | Authenticated | Return the current user's public profile |
+| POST | `/api/auth/claim` | Public or matching authenticated reporter | Create/link an account from a one time incident claim token |
+| POST | `/api/incidents` | Public; optional reporter token | Submit a guest or signed in incident |
+| GET | `/api/me/incidents` | REPORTER | List incidents explicitly claimed by this account |
+| GET | `/api/me/incidents/{id}` | REPORTER | Read progress for one claimed incident |
+| POST | `/api/analyze` | REPORTER | AI handoff only; no incident is created |
+| GET | `/api/incidents` | POLICE | Response dashboard list |
+| GET | `/api/incidents/{id}` | POLICE or claiming REPORTER | Full police detail or safe reporter progress |
+| POST/PATCH | `/api/incidents/{id}/...` | POLICE | Manage response, voice updates, and resolution |
+
+### Guest report and account claim
+
+Submit the confirmed report without an `Authorization` header. Contact details are required; `reporter_id`, incident statuses, and timeline fields are rejected because the backend assigns them:
+
+```powershell
+$incident = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/incidents `
+  -ContentType 'application/json' `
+  -Body '{"name":"Akhil","phone":"+919876543210","email":"akhil@example.com","transcript":"Bike and car collision near Kakkanad","location":"Kakkanad Junction","latitude":10.0123,"longitude":76.3567,"vehicles":["bike","car"],"injury_reported":true,"road_blocked":true,"priority":"HIGH"}'
+```
+
+The response contains only incident progress fields and the incident ID. The confirmation email contains the incident ID, current status, and a single use, 256 bit random account claim token. Only its SHA-256 digest is stored. Tokens expire after `REPORTER_CLAIM_TOKEN_EXPIRE_MINUTES` (24 hours by default), are single use, and are sent in a URL fragment so browsers do not send the token in HTTP request paths or referrers.
+
+After the frontend reads the `claim_token` fragment from the email link, it can create an account with:
+
+```http
+POST /api/auth/claim
+Content-Type: application/json
+
+{"claim_token":"<token-from-email-link>","name":"Akhil","password":"a-strong-password"}
+```
+
+This creates a `REPORTER` User and links the Reporter record. If an account already exists for that email, the reporter must log in with that account and retry the claim request with its Bearer token; the token plus the authenticated account are both required to link it. Claiming only an incident ID or matching contact details is not supported. The returned JWT can then access `/api/me/incidents`.
+
+An authenticated reporter submitting an incident with their own account email is linked immediately. For guest submissions, an existing account with the same email does not gain access until the claim token is used. Repeated guest reports reuse a matching Reporter record where possible, but each incident has its own claim token.
+
+### Reporter progress and privacy
+
+Reporter tracking responses contain only incident ID, location, priority, current status, police/ambulance/hospital/traffic status, event names and timestamps, and incident timestamps. They omit the transcript, reporter contact fields, coordinates, vehicle list, injury flag, and free form timeline messages. No patient name, medical condition, diagnosis, treatment, or medical record fields are included. Police endpoints retain their existing full incident response shape.
+
+### Confirmation email configuration
+
+`EMAIL_MODE=mock` is the local default. The mock captures messages in memory for development/tests and does not send external mail or print claim tokens. To deliver real messages, configure `EMAIL_MODE=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, and, when required by the provider, `SMTP_USERNAME` and `SMTP_PASSWORD`; STARTTLS is enabled by default. Configure `PUBLIC_APP_URL` for the frontend claim link. Provider credentials belong in environment variables, never source control. Email delivery is attempted only after the report commits; a mail failure is logged without the token and does not undo the incident.
 
 Register a reporter:
 
@@ -67,7 +110,7 @@ $headers = @{ Authorization = "Bearer $($login.access_token)" }
 Invoke-RestMethod -Uri http://127.0.0.1:8000/api/auth/me -Headers $headers
 ```
 
-`REPORTER` users can submit incidents, read incidents they reported, and call the `/api/analyze` handoff. `POLICE` users can list the dashboard incidents, read any incident, and manage police, ambulance, hospital, traffic, voice-update, and resolution endpoints. Unauthorized calls return 401; authenticated users with the wrong role receive 403. Incident creation assigns `reporter_id` from the authenticated user; the request schema rejects a client-supplied `reporter_id`.
+`REPORTER` users can read incidents explicitly linked through account creation or a valid claim. Guest incident creation does not require a token. `POLICE` users can list all incidents, read any incident, and manage police, ambulance, hospital, traffic, voice-update, and resolution endpoints. Protected calls without a valid token return 401; authenticated users with the wrong role receive 403. The incident request schema rejects client-supplied `reporter_id` and backend-controlled response fields.
 
 The `/api/analyze` route is protected for reporters. Transcript extraction belongs to the separate AI/voice implementation and currently returns 501 until that service is connected.
 
@@ -99,16 +142,16 @@ All JSON status values are uppercase. Invalid fields and status values return HT
 | POST | `/api/incidents/{id}/resolve` | Resolve an incident |
 | GET | `/api/facilities/nearby?latitude=10.01&longitude=76.35&radius_km=25&type=hospital` | Find nearest mock facilities |
 
-Incident creation accepts `transcript`, `location`, `latitude`, `longitude`, `vehicles`, `injury_reported`, `road_blocked`, and `priority`. Priority values are `LOW`, `MEDIUM`, `HIGH`, and `CRITICAL`. A created incident starts as `REPORTED`; its ID is generated as `ACC-1001`, `ACC-1002`, and so on.
+Incident creation accepts `name`, `phone`, `email`, `transcript`, `location`, `latitude`, `longitude`, `vehicles`, `injury_reported`, `road_blocked`, and `priority`. Priority values are `LOW`, `MEDIUM`, `HIGH`, and `CRITICAL`. A created incident starts as `REPORTED`; its ID is generated as `ACC-1001`, `ACC-1002`, and so on. Reporter-facing create and tracking responses use the progress-only schema.
 
 Example requests from PowerShell:
 
 ```powershell
 $incident = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/incidents `
   -ContentType 'application/json' `
-  -Body '{"transcript":"Bike and car collision","location":"Kakkanad Junction","latitude":10.0123,"longitude":76.3567,"vehicles":["bike","car"],"injury_reported":true,"road_blocked":true,"priority":"HIGH"}'
+  -Body '{"name":"Akhil","phone":"+919876543210","email":"akhil@example.com","transcript":"Bike and car collision","location":"Kakkanad Junction","latitude":10.0123,"longitude":76.3567,"vehicles":["bike","car"],"injury_reported":true,"road_blocked":true,"priority":"HIGH"}'
 
-$id = $incident.id
+$id = $incident.incident_id
 Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:8000/api/incidents/$id/police" `
   -ContentType 'application/json' -Body '{"status":"DISPATCHED","message":"Two officers dispatched"}'
 

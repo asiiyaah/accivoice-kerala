@@ -1,10 +1,15 @@
 import os
+import hashlib
+import secrets
+from datetime import timedelta
+from urllib.parse import parse_qs, urlparse
 
 os.environ.setdefault("JWT_SECRET_KEY", "test-only-jwt-secret-do-not-deploy-123456789")
 
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, select, text
+from sqlalchemy.schema import CreateTable
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -12,8 +17,11 @@ import app.main as main_module
 from app.config import Settings
 from app.database import Base, build_engine, get_db, init_db, normalize_database_url
 from app.models.incident import Incident
+from app.models.incident_claim import IncidentClaim, utc_now as claim_utc_now
+from app.models.reporter import Reporter
 from app.models.user import User
 from app.services.auth import create_access_token, hash_password
+from app.services.email import MockEmailService, get_email_service
 
 TEST_PASSWORD_HASH = hash_password("TestPassword123!")
 
@@ -40,11 +48,14 @@ def client(monkeypatch):
 
     monkeypatch.setattr(main_module, "init_db", lambda: Base.metadata.create_all(engine))
     main_module.app.dependency_overrides[get_db] = override_get_db
+    mock_email_service = MockEmailService()
+    main_module.app.dependency_overrides[get_email_service] = lambda: mock_email_service
     with TestClient(main_module.app) as test_client:
         test_client.reporter_id = reporter_id
         test_client.reporter_headers = {"Authorization": f"Bearer {create_access_token(reporter_id)}"}
         test_client.police_headers = {"Authorization": f"Bearer {create_access_token(police_id)}"}
         test_client.testing_session_factory = TestingSession
+        test_client.mock_email_service = mock_email_service
         yield test_client
     main_module.app.dependency_overrides.clear()
     Base.metadata.drop_all(engine)
@@ -53,6 +64,7 @@ def client(monkeypatch):
 
 def create_incident(client):
     response = client.post("/api/incidents", headers=client.reporter_headers, json={
+        "name": "Test Reporter", "phone": "+15555550123", "email": "reporter-fixture@example.com",
         "transcript": "Bike and car collision near Kakkanad",
         "location": "Kakkanad Junction", "latitude": 10.0123, "longitude": 76.3567,
         "vehicles": ["bike", "car"], "injury_reported": True,
@@ -62,8 +74,23 @@ def create_incident(client):
     return response.json()
 
 
+def create_guest_incident(client, email="guest@example.com", phone="+15555550456"):
+    return client.post("/api/incidents", json={
+        "name": "Guest Witness", "phone": phone, "email": email,
+        "transcript": "A road accident was seen near Kakkanad",
+        "location": "Kakkanad Junction", "latitude": 10.0123, "longitude": 76.3567,
+        "vehicles": ["bike"], "injury_reported": True, "road_blocked": False, "priority": "HIGH",
+    })
+
+
 def police_call(client, method, path, **kwargs):
     return client.request(method, path, headers=client.police_headers, **kwargs)
+
+
+def claim_token_from_mock_email(client):
+    message = client.mock_email_service.sent_messages[-1]
+    link = next(line for line in message.body.splitlines() if "create-account#" in line)
+    return parse_qs(urlparse(link).fragment)["claim_token"][0]
 
 
 def test_reporter_registration_login_current_user_and_password_redaction(client):
@@ -96,39 +123,164 @@ def test_reporter_registration_login_current_user_and_password_redaction(client)
 
 
 def test_protected_endpoint_requires_token(client):
-    incident_body = {
-        "location": "Kakkanad Junction", "latitude": 10.0123, "longitude": 76.3567,
-    }
-    assert client.post("/api/incidents", json=incident_body).status_code == 401
+    assert create_guest_incident(client).status_code == 201
     assert client.get("/api/incidents").status_code == 401
     assert client.get("/api/incidents/ACC-9999").status_code == 401
     assert client.post("/api/incidents/ACC-1001/police", json={"status": "DISPATCHED"}).status_code == 401
     assert client.post("/api/analyze", json={"transcript": "accident"}).status_code == 401
 
 
+def test_guest_reporting_matches_reporters_and_sends_secure_claim_email(client):
+    first = create_guest_incident(client)
+    assert first.status_code == 201
+    incident = first.json()
+    assert incident["status"] == "REPORTED"
+    assert incident["police_status"] == "PENDING"
+    assert "email" not in incident and "phone" not in incident
+
+    message = client.mock_email_service.sent_messages[-1]
+    assert message.recipient == "guest@example.com"
+    assert incident["incident_id"] in message.body
+    token = claim_token_from_mock_email(client)
+    with client.testing_session_factory() as db:
+        reporter = db.get(Reporter, db.get(Incident, incident["incident_id"]).reporter_id)
+        claim = db.scalar(select(IncidentClaim).where(IncidentClaim.incident_id == incident["incident_id"]))
+        assert reporter.user_id is None
+        assert claim.token_hash == hashlib.sha256(token.encode()).hexdigest()
+        assert claim.claimed_at is None
+
+    second = create_guest_incident(client)
+    assert second.status_code == 201
+    with client.testing_session_factory() as db:
+        reporters = db.scalars(select(Reporter).where(Reporter.email == "guest@example.com")).all()
+        assert len(reporters) == 1
+
+
+def test_secure_claim_creates_account_and_exposes_only_response_progress(client):
+    incident = create_guest_incident(client).json()
+    token = claim_token_from_mock_email(client)
+    invalid = client.post("/api/auth/claim", json={
+        "claim_token": secrets.token_urlsafe(32), "password": "claimed-password-123",
+    })
+    assert invalid.status_code == 404
+
+    claimed = client.post("/api/auth/claim", json={
+        "claim_token": token, "password": "claimed-password-123",
+    })
+    assert claimed.status_code == 200
+    body = claimed.json()
+    assert body["user"]["email"] == "guest@example.com"
+    assert body["user"]["role"] == "REPORTER"
+    assert "password_hash" not in body["user"]
+    headers = {"Authorization": f"Bearer {body['access_token']}"}
+
+    items = client.get("/api/me/incidents", headers=headers)
+    assert items.status_code == 200
+    assert len(items.json()) == 1
+    progress = items.json()[0]
+    assert progress["incident_id"] == incident["incident_id"]
+    assert progress["location"] == "Kakkanad Junction"
+    assert "transcript" not in progress
+    assert "vehicles" not in progress
+    assert "injury_reported" not in progress
+    assert "latitude" not in progress and "longitude" not in progress
+    assert "email" not in progress and "phone" not in progress
+    assert all(set(event) == {"event", "timestamp"} for event in progress["timeline"])
+    assert client.get(f"/api/me/incidents/{incident['incident_id']}", headers=headers).json() == progress
+    assert client.post("/api/auth/claim", json={
+        "claim_token": token, "password": "claimed-password-123",
+    }).status_code == 404
+
+    with client.testing_session_factory() as db:
+        reporter = db.get(Reporter, db.get(Incident, incident["incident_id"]).reporter_id)
+        claim = db.scalar(select(IncidentClaim).where(IncidentClaim.incident_id == incident["incident_id"]))
+        assert reporter.user_id == body["user"]["id"]
+        assert claim.user_id == body["user"]["id"]
+        assert claim.claimed_at is not None
+
+
+def test_email_match_does_not_grant_access_until_secure_claim(client):
+    first = create_incident(client)
+    guest = create_guest_incident(
+        client, email="reporter-fixture@example.com", phone="+15555550777"
+    ).json()
+    before_claim = client.get("/api/me/incidents", headers=client.reporter_headers).json()
+    assert [item["incident_id"] for item in before_claim] == [first["incident_id"]]
+
+    token = claim_token_from_mock_email(client)
+    claim = client.post("/api/auth/claim", headers=client.reporter_headers, json={"claim_token": token})
+    assert claim.status_code == 200
+    after_claim = client.get("/api/me/incidents", headers=client.reporter_headers).json()
+    assert {item["incident_id"] for item in after_claim} == {first["incident_id"], guest["incident_id"]}
+
+
+def test_expired_claim_token_is_rejected(client):
+    incident = create_guest_incident(client).json()
+    token = claim_token_from_mock_email(client)
+    with client.testing_session_factory() as db:
+        claim = db.scalar(select(IncidentClaim).where(IncidentClaim.incident_id == incident["incident_id"]))
+        claim.expires_at = claim_utc_now() - timedelta(minutes=1)
+        db.commit()
+    response = client.post("/api/auth/claim", json={
+        "claim_token": token, "password": "claimed-password-123",
+    })
+    assert response.status_code == 404
+
+
+def test_email_delivery_failure_does_not_rollback_guest_report(client):
+    class FailingEmailService:
+        def send_incident_confirmation(self, **_kwargs):
+            raise RuntimeError("mail provider unavailable")
+
+    main_module.app.dependency_overrides[get_email_service] = FailingEmailService
+    response = create_guest_incident(client, email="delivery-failure@example.com")
+    assert response.status_code == 201
+    with client.testing_session_factory() as db:
+        incident = db.get(Incident, response.json()["incident_id"])
+        assert incident is not None
+        assert db.scalar(select(Reporter).where(Reporter.email == "delivery-failure@example.com")) is not None
+        assert db.scalar(select(IncidentClaim).where(IncidentClaim.incident_id == incident.id)) is not None
+
+
 def test_reporter_owns_incident_and_cannot_manage_responses(client):
     incident = create_incident(client)
-    assert client.get(f"/api/incidents/{incident['id']}", headers=client.reporter_headers).status_code == 200
+    progress = client.get(f"/api/incidents/{incident['incident_id']}", headers=client.reporter_headers)
+    assert progress.status_code == 200
+    assert progress.json()["incident_id"] == incident["incident_id"]
+    assert "transcript" not in progress.json()
     assert client.get("/api/incidents", headers=client.reporter_headers).status_code == 403
     other_reporter = client.post("/api/auth/register", json={
         "name": "Other Reporter", "email": "other@example.com", "password": "OtherPassword123!",
     }).json()
     other_headers = {"Authorization": f"Bearer {other_reporter['access_token']}"}
-    assert client.get(f"/api/incidents/{incident['id']}", headers=other_headers).status_code == 404
+    assert client.get(f"/api/incidents/{incident['incident_id']}", headers=other_headers).status_code == 404
     with client.testing_session_factory() as db:
-        stored = db.get(Incident, incident["id"])
-        assert stored.reporter_id == client.reporter_id
+        stored = db.get(Incident, incident["incident_id"])
+        reporter = db.get(Reporter, stored.reporter_id)
+        assert reporter.user_id == client.reporter_id
 
     injected = client.post("/api/incidents", headers=client.reporter_headers, json={
+        "name": "Test Reporter", "phone": "+15555550123", "email": "reporter-fixture@example.com",
         "location": "Kakkanad", "latitude": 10.01, "longitude": 76.35, "reporter_id": 999,
     })
     assert injected.status_code == 422
-    response = client.post(
-        f"/api/incidents/{incident['id']}/police",
-        headers=client.reporter_headers,
-        json={"status": "DISPATCHED"},
-    )
-    assert response.status_code == 403
+    blocked_actions = [
+        ("POST", "police", {"status": "DISPATCHED"}),
+        ("POST", "ambulance", {"status": "REQUESTED"}),
+        ("POST", "hospital", {"status": "NOTIFIED"}),
+        ("POST", "traffic", {"status": "BLOCKED"}),
+        ("PATCH", "response", {"police_status": "DISPATCHED"}),
+        ("POST", "voice-update", {"transcript": "officers dispatched"}),
+        ("POST", "resolve", {}),
+    ]
+    for method, suffix, body in blocked_actions:
+        response = client.request(
+            method,
+            f"/api/incidents/{incident['incident_id']}/{suffix}",
+            headers=client.reporter_headers,
+            json=body,
+        )
+        assert response.status_code == 403
     assert client.post(
         "/api/analyze", headers=client.reporter_headers, json={"transcript": "test transcript"}
     ).status_code == 501
@@ -138,13 +290,13 @@ def test_police_can_access_dashboard_and_update_responses(client):
     incident = create_incident(client)
     dashboard = police_call(client, "GET", "/api/incidents")
     assert dashboard.status_code == 200
-    assert any(item["id"] == incident["id"] for item in dashboard.json())
+    assert any(item["id"] == incident["incident_id"] for item in dashboard.json())
     updated = police_call(
-        client, "POST", f"/api/incidents/{incident['id']}/police", json={"status": "DISPATCHED"}
+        client, "POST", f"/api/incidents/{incident['incident_id']}/police", json={"status": "DISPATCHED"}
     )
     assert updated.status_code == 200
     assert updated.json()["police_status"] == "DISPATCHED"
-    assert client.get(f"/api/incidents/{incident['id']}", headers=client.police_headers).status_code == 200
+    assert client.get(f"/api/incidents/{incident['incident_id']}", headers=client.police_headers).status_code == 200
 
 
 def test_database_url_supports_sqlite_and_render_postgresql(monkeypatch):
@@ -176,12 +328,53 @@ def test_database_initialization_adds_reporter_id_to_existing_sqlite_schema():
     legacy_engine.dispose()
 
 
+def test_database_initialization_migrates_existing_user_owned_incidents_once():
+    legacy_engine = create_engine("sqlite://")
+    with legacy_engine.begin() as connection:
+        connection.execute(CreateTable(User.__table__))
+        old_incident_ddl = str(CreateTable(Incident.__table__).compile(legacy_engine))
+        old_incident_ddl = old_incident_ddl.replace("REFERENCES reporters (id)", "REFERENCES users (id)")
+        connection.exec_driver_sql(old_incident_ddl)
+        connection.execute(User.__table__.insert().values(
+            id=1, name="Legacy Reporter", email="legacy@example.com",
+            password_hash="legacy-hash", role="REPORTER",
+        ))
+        connection.execute(Incident.__table__.insert().values(
+            id="ACC-1001", transcript="old incident", location="Kakkanad", latitude=10.0,
+            longitude=76.0, vehicles=["bike"], injury_reported=False, road_blocked=False,
+            priority="LOW", status="REPORTED", police_status="PENDING",
+            ambulance_status="NOT_REQUIRED", hospital_status="NOT_REQUIRED",
+            traffic_status="NORMAL", reporter_id=1,
+        ))
+    init_db(legacy_engine)
+    with legacy_engine.connect() as connection:
+        incident_reporter_id = connection.scalar(select(Incident.__table__.c.reporter_id).where(
+            Incident.__table__.c.id == "ACC-1001"
+        ))
+        linked_user_id = connection.scalar(select(Reporter.__table__.c.user_id).where(
+            Reporter.__table__.c.id == incident_reporter_id
+        ))
+        claimed_user_id = connection.scalar(select(IncidentClaim.__table__.c.user_id).where(
+            IncidentClaim.__table__.c.incident_id == "ACC-1001"
+        ))
+    assert linked_user_id == 1
+    assert claimed_user_id == 1
+    init_db(legacy_engine)
+    with legacy_engine.connect() as connection:
+        assert connection.scalar(select(Incident.__table__.c.reporter_id).where(
+            Incident.__table__.c.id == "ACC-1001"
+        )) == incident_reporter_id
+    legacy_engine.dispose()
+
+
 def test_health_and_incident_crud(client):
     assert client.get("/health").json() == {"status": "ok", "service": "accivoice-backend"}
     incident = create_incident(client)
-    assert incident["id"].startswith("ACC-")
+    assert incident["incident_id"].startswith("ACC-")
     assert incident["timeline"][0]["event"] == "ACCIDENT_REPORTED"
-    assert client.get(f"/api/incidents/{incident['id']}", headers=client.reporter_headers).json()["transcript"].startswith("Bike")
+    progress = client.get(f"/api/incidents/{incident['incident_id']}", headers=client.reporter_headers).json()
+    assert progress["location"] == "Kakkanad Junction"
+    assert "injury_reported" not in progress
     assert len(police_call(client, "GET", "/api/incidents", params={"priority": "HIGH"}).json()) == 1
     assert police_call(client, "GET", "/api/incidents", params={"status": "RESPONDING"}).json() == []
     assert client.get("/api/incidents/ACC-9999", headers=client.reporter_headers).status_code == 404
@@ -196,34 +389,34 @@ def test_health_and_incident_crud(client):
 ])
 def test_individual_response_workflows(client, path, body, field, value):
     incident = create_incident(client)
-    response = police_call(client, "POST", f"/api/incidents/{incident['id']}/{path}", json=body)
+    response = police_call(client, "POST", f"/api/incidents/{incident['incident_id']}/{path}", json=body)
     assert response.status_code == 200
     assert response.json()[field] == value
     assert len(response.json()["timeline"]) >= 2
-    assert police_call(client, "POST", f"/api/incidents/{incident['id']}/{path}", json=body).json()["timeline"] == response.json()["timeline"]
+    assert police_call(client, "POST", f"/api/incidents/{incident['incident_id']}/{path}", json=body).json()["timeline"] == response.json()["timeline"]
 
 
 def test_combined_voice_timeline_resolution_and_facilities(client):
     incident = create_incident(client)
-    updated = police_call(client, "PATCH", f"/api/incidents/{incident['id']}/response", json={
+    updated = police_call(client, "PATCH", f"/api/incidents/{incident['incident_id']}/response", json={
         "police_status": "DISPATCHED", "ambulance_status": "EN_ROUTE",
         "hospital_status": "NOTIFIED", "traffic_status": "DIVERSION_INITIATED",
         "message": "Response teams updated",
     }).json()
     assert updated["status"] == "RESPONDING"
     assert len(updated["timeline"]) == 6
-    same = police_call(client, "PATCH", f"/api/incidents/{incident['id']}/response", json={
+    same = police_call(client, "PATCH", f"/api/incidents/{incident['incident_id']}/response", json={
         "police_status": "DISPATCHED", "ambulance_status": "EN_ROUTE",
         "hospital_status": "NOTIFIED", "traffic_status": "DIVERSION_INITIATED",
     }).json()
     assert len(same["timeline"]) == len(updated["timeline"])
-    voiced = police_call(client, "POST", f"/api/incidents/{incident['id']}/voice-update", json={
+    voiced = police_call(client, "POST", f"/api/incidents/{incident['incident_id']}/voice-update", json={
         "transcript": "Officers are on scene", "police_status": "ARRIVED",
     }).json()
     assert voiced["police_status"] == "ARRIVED"
-    resolved = police_call(client, "POST", f"/api/incidents/{incident['id']}/resolve").json()
+    resolved = police_call(client, "POST", f"/api/incidents/{incident['incident_id']}/resolve").json()
     assert resolved["status"] == "RESOLVED"
     assert resolved["timeline"][-1]["event"] == "INCIDENT_RESOLVED"
-    assert police_call(client, "POST", f"/api/incidents/{incident['id']}/police", json={"status": "INVALID"}).status_code == 422
+    assert police_call(client, "POST", f"/api/incidents/{incident['incident_id']}/police", json={"status": "INVALID"}).status_code == 422
     facilities = client.get("/api/facilities/nearby", params={"latitude": 10.0123, "longitude": 76.3567}).json()
     assert facilities and facilities[0]["distance_km"] >= 0

@@ -22,9 +22,29 @@ def get_current_user(
     )
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise unauthorized
+    return _get_user_from_token(credentials.credentials, db, unauthorized)
+
+
+def get_optional_user(
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
+    db: Session = Depends(get_db),
+) -> User | None:
+    if credentials is None:
+        return None
+    if credentials.scheme.lower() != "bearer":
+        raise HTTPException(status_code=401, detail="Invalid authentication scheme", headers={"WWW-Authenticate": "Bearer"})
+    unauthorized = HTTPException(
+        status_code=401,
+        detail="Invalid authentication credentials",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    return _get_user_from_token(credentials.credentials, db, unauthorized)
+
+
+def _get_user_from_token(token: str, db: Session, unauthorized: HTTPException) -> User:
     try:
         payload = jwt.decode(
-            credentials.credentials,
+            token,
             settings.jwt_secret_key,
             algorithms=[settings.jwt_algorithm],
         )

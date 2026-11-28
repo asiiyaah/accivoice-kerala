@@ -1,5 +1,7 @@
 """Application settings loaded from environment variables and .env files."""
 
+from typing import Literal
+
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -14,6 +16,15 @@ class Settings(BaseSettings):
     demo_police_name: str = "Demo Police Officer"
     demo_police_email: str = "police@accivoice.demo"
     demo_police_password: str | None = None
+    reporter_claim_token_expire_minutes: int = Field(default=1440, gt=0)
+    email_mode: Literal["mock", "smtp"] = "mock"
+    public_app_url: str = "http://localhost:3000"
+    smtp_host: str | None = None
+    smtp_port: int = Field(default=587, gt=0, le=65535)
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_from_email: str = "no-reply@accivoice.local"
+    smtp_starttls: bool = True
 
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 

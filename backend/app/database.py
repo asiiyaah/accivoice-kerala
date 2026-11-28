@@ -1,8 +1,10 @@
 """SQLAlchemy engine, session dependency, and database initialization."""
 
 from collections.abc import Generator
+from datetime import datetime, timezone
+import hashlib
 
-from sqlalchemy import create_engine, inspect, text
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
@@ -42,10 +44,92 @@ def get_db() -> Generator[Session, None, None]:
 
 def init_db(target_engine: Engine = engine) -> None:
     # Import models before create_all so their tables are registered on Base.
-    from app.models import incident  # noqa: F401
+    from app.models import Incident, IncidentClaim, Reporter, User, incident  # noqa: F401
 
     Base.metadata.create_all(bind=target_engine)
     # create_all does not add new columns to an existing prototype database.
     if "reporter_id" not in {column["name"] for column in inspect(target_engine).get_columns("incidents")}:
         with target_engine.begin() as connection:
-            connection.execute(text("ALTER TABLE incidents ADD COLUMN reporter_id INTEGER REFERENCES users(id)"))
+            connection.execute(text("ALTER TABLE incidents ADD COLUMN reporter_id INTEGER REFERENCES reporters(id)"))
+
+    # The auth feature originally pointed reporter_id at users. Preserve those
+    # account-owned reports while moving the relationship to Reporter records.
+    old_user_foreign_keys = [
+        key for key in inspect(target_engine).get_foreign_keys("incidents")
+        if key.get("constrained_columns") == ["reporter_id"] and key.get("referred_table") == "users"
+    ]
+    if old_user_foreign_keys and target_engine.dialect.name == "sqlite":
+        with target_engine.begin() as connection:
+            connection.execute(text(
+                "CREATE TABLE IF NOT EXISTS accivoice_schema_state "
+                "(key VARCHAR(100) PRIMARY KEY, applied_at TIMESTAMP NOT NULL)"
+            ))
+            migration_already_applied = connection.scalar(text(
+                "SELECT 1 FROM accivoice_schema_state WHERE key = 'reporter_id_users_to_reporters'"
+            )) is not None
+        if migration_already_applied:
+            old_user_foreign_keys = []
+    if old_user_foreign_keys:
+        preparer = target_engine.dialect.identifier_preparer
+        if target_engine.dialect.name == "postgresql":
+            with target_engine.begin() as connection:
+                for key in old_user_foreign_keys:
+                    if key.get("name"):
+                        connection.exec_driver_sql(
+                            f"ALTER TABLE incidents DROP CONSTRAINT {preparer.quote(key['name'])}"
+                        )
+        with Session(target_engine) as db:
+            owned_incidents = db.scalars(select(Incident).where(Incident.reporter_id.is_not(None))).all()
+            old_user_ids = {incident.reporter_id for incident in owned_incidents}
+            reporters_by_user: dict[int, Reporter] = {}
+            users_by_id: dict[int, User] = {}
+            for user_id in old_user_ids:
+                user = db.get(User, user_id)
+                if user is None:
+                    continue
+                reporter = db.scalar(select(Reporter).where(Reporter.user_id == user_id))
+                if reporter is None:
+                    reporter = Reporter(name=user.name, phone=None, email=user.email, user_id=user.id)
+                    db.add(reporter)
+                    db.flush()
+                reporters_by_user[user_id] = reporter
+                users_by_id[user_id] = user
+            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            for incident_record in owned_incidents:
+                previous_user_id = incident_record.reporter_id
+                reporter = reporters_by_user.get(previous_user_id)
+                user = users_by_id.get(previous_user_id)
+                if reporter is None or user is None:
+                    incident_record.reporter_id = None
+                    continue
+                incident_record.reporter_id = reporter.id
+                claim = db.scalar(
+                    select(IncidentClaim).where(IncidentClaim.incident_id == incident_record.id)
+                )
+                if claim is None:
+                    legacy_hash = hashlib.sha256(
+                        f"legacy-incident:{incident_record.id}:user:{user.id}".encode()
+                    ).hexdigest()
+                    db.add(IncidentClaim(
+                        incident_id=incident_record.id,
+                        reporter_id=reporter.id,
+                        email=user.email,
+                        token_hash=legacy_hash,
+                        expires_at=now,
+                        claimed_at=now,
+                        user_id=user.id,
+                    ))
+            db.commit()
+
+        if target_engine.dialect.name == "postgresql":
+            with target_engine.begin() as connection:
+                connection.exec_driver_sql(
+                    "ALTER TABLE incidents ADD CONSTRAINT fk_incidents_reporter_id_reporters "
+                    "FOREIGN KEY (reporter_id) REFERENCES reporters (id)"
+                )
+        elif target_engine.dialect.name == "sqlite":
+            with target_engine.begin() as connection:
+                connection.execute(text(
+                    "INSERT INTO accivoice_schema_state (key, applied_at) "
+                    "VALUES ('reporter_id_users_to_reporters', :applied_at)"
+                ), {"applied_at": datetime.now(timezone.utc).replace(tzinfo=None)})

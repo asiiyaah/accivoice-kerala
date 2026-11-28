@@ -30,7 +30,7 @@ class Incident(Base):
     ambulance_status: Mapped[str] = mapped_column(String(24), default="NOT_REQUIRED")
     hospital_status: Mapped[str] = mapped_column(String(24), default="NOT_REQUIRED")
     traffic_status: Mapped[str] = mapped_column(String(24), default="NORMAL")
-    reporter_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), nullable=True, index=True)
+    reporter_id: Mapped[int | None] = mapped_column(ForeignKey("reporters.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)
     timeline: Mapped[list["IncidentEvent"]] = relationship(
