@@ -56,6 +56,30 @@ def test_ambiguous_vehicle_report_is_not_guessed():
     assert "vehicles" in data["missing_fields"]
 
 
+@pytest.mark.parametrize(
+    ("transcript", "field"),
+    [
+        ("Accident near Kakkanad. I am not sure whether anyone was injured.", "injury_reported"),
+        ("Accident near Kakkanad. I am not sure whether the road is blocked.", "road_blocked"),
+    ],
+)
+def test_uncertain_boolean_facts_are_not_treated_as_reported(transcript, field):
+    data = extract_accident_information(transcript)
+    assert data[field] is False
+    assert field in data["uncertain_fields"]
+    assert field in data["missing_fields"]
+
+
+def test_correction_resolves_an_uncertain_vehicle_field():
+    data = extract_accident_information(
+        "Accident near Kakkanad. I am not sure what vehicles were involved.\n"
+        "Correction from witness: There was a scooter"
+    )
+    assert data["vehicles"] == ["scooter"]
+    assert "vehicles" not in data["uncertain_fields"]
+    assert "vehicles" not in data["missing_fields"]
+
+
 def test_correction_replaces_original_location_and_later_correction_wins():
     transcript = (
         "Accident near Kalamassery. Bike involved.\n"

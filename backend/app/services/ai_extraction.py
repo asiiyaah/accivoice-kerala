@@ -140,6 +140,10 @@ def _is_uncertain(text: str, field: str) -> bool:
         return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:vehicle|involved|what)\b", text, re.IGNORECASE))
     if field == "location":
         return bool(re.search(r"\b(?:not sure|unsure|uncertain|unclear)\b.{0,50}\b(?:where|location|place)\b", text, re.IGNORECASE))
+    if field == "injury_reported":
+        return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:injur\w*|hurt|wound\w*)\b", text, re.IGNORECASE))
+    if field == "road_blocked":
+        return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:road|traffic|block\w*|obstruction)\b", text, re.IGNORECASE))
     return False
 
 
@@ -148,14 +152,21 @@ def extract_accident_information(transcript: str) -> dict[str, object]:
     sections = CORRECTION_MARKER.split(transcript)
     original = sections[0]
     corrections = sections[1:]
-    combined = " ".join([original, *corrections])
-
     location = _extract_location(original)
     vehicles = _extract_vehicles(original)
     injury_reported = False if _matches(original, INJURY_NEGATIVE) else _matches(original, INJURY_POSITIVE)
     injury_mentioned = _matches(original, INJURY_NEGATIVE) or _matches(original, INJURY_POSITIVE)
     road_blocked = False if _matches(original, ROAD_NEGATIVE) else _matches(original, ROAD_POSITIVE)
     road_mentioned = _matches(original, ROAD_NEGATIVE) or _matches(original, ROAD_POSITIVE)
+    uncertain_fields = {field for field in ("location", "vehicles", "injury_reported", "road_blocked") if _is_uncertain(original, field)}
+    if "location" in uncertain_fields:
+        location = None
+    if "vehicles" in uncertain_fields:
+        vehicles = []
+    if "injury_reported" in uncertain_fields:
+        injury_reported, injury_mentioned = False, False
+    if "road_blocked" in uncertain_fields:
+        road_blocked, road_mentioned = False, False
 
     for correction in corrections:
         replacement = _corrected_phrase(correction)
@@ -167,31 +178,40 @@ def extract_accident_information(transcript: str) -> dict[str, object]:
             if corrected_vehicles or rejected_vehicles:
                 vehicles = corrected_vehicles
                 corrected_vehicle_override = True
+                uncertain_fields.discard("vehicles")
             elif _matches(corrected, INJURY_NEGATIVE + INJURY_POSITIVE) or _matches(rejected, INJURY_NEGATIVE + INJURY_POSITIVE):
                 injury_reported = _matches(corrected, INJURY_POSITIVE) and not _matches(corrected, INJURY_NEGATIVE)
                 injury_mentioned = True
+                uncertain_fields.discard("injury_reported")
             elif _matches(corrected, ROAD_NEGATIVE + ROAD_POSITIVE) or _matches(rejected, ROAD_NEGATIVE + ROAD_POSITIVE):
                 road_blocked = _matches(corrected, ROAD_POSITIVE) and not _matches(corrected, ROAD_NEGATIVE)
                 road_mentioned = True
+                uncertain_fields.discard("road_blocked")
             else:
                 location = corrected or None
+                uncertain_fields.discard("location")
 
         correction_location = _extract_location(correction)
         if correction_location:
             location = correction_location
+            uncertain_fields.discard("location")
         correction_vehicles = _extract_vehicles(correction)
         if correction_vehicles and not corrected_vehicle_override:
             vehicles = correction_vehicles
+            uncertain_fields.discard("vehicles")
         if _matches(correction, INJURY_NEGATIVE):
             injury_reported, injury_mentioned = False, True
+            uncertain_fields.discard("injury_reported")
         elif _matches(correction, INJURY_POSITIVE):
             injury_reported, injury_mentioned = True, True
+            uncertain_fields.discard("injury_reported")
         if _matches(correction, ROAD_NEGATIVE):
             road_blocked, road_mentioned = False, True
+            uncertain_fields.discard("road_blocked")
         elif _matches(correction, ROAD_POSITIVE):
             road_blocked, road_mentioned = True, True
+            uncertain_fields.discard("road_blocked")
 
-    uncertain_fields = [field for field in ("location", "vehicles") if _is_uncertain(combined, field)]
     if "location" in uncertain_fields:
         location = None
     if "vehicles" in uncertain_fields:
@@ -214,7 +234,7 @@ def extract_accident_information(transcript: str) -> dict[str, object]:
         "road_blocked": road_blocked,
         "language": detect_language(transcript),
         "missing_fields": missing_fields,
-        "uncertain_fields": uncertain_fields,
+        "uncertain_fields": sorted(uncertain_fields),
     }
 
 
