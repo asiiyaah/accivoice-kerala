@@ -10,7 +10,8 @@ const PRIORITY: Record<Priority, { cls: string; label: string }> = {
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-type Data = Pick<AccidentAnalysis, "location" | "vehicles" | "injury_reported" | "road_blocked" | "priority">;
+type Data = Pick<AccidentAnalysis, "location" | "vehicles" | "injury_reported" | "road_blocked" | "priority"> &
+  Partial<Pick<AccidentAnalysis, "missing_fields" | "uncertain_fields">>;
 
 /**
  * The accident as an incident "ticket" — large, scannable facts.
@@ -18,6 +19,9 @@ type Data = Pick<AccidentAnalysis, "location" | "vehicles" | "injury_reported" |
  */
 export default function AccidentSummary({ data, title = "Incident draft" }: { data: Data; title?: string }) {
   const p = PRIORITY[data.priority] ?? PRIORITY.MEDIUM;
+  const missing = new Set<string>(data.missing_fields ?? []);
+  const unclear = new Set<string>(data.uncertain_fields ?? []);
+  const state = (f: string): FactState => (unclear.has(f) ? "unclear" : missing.has(f) ? "missing" : "known");
 
   return (
     <article className="overflow-hidden rounded-2xl border border-line bg-card shadow-[0_1px_0_rgb(0_0_0/0.04),0_12px_30px_-20px_rgb(23_20_15/0.35)]">
@@ -57,7 +61,7 @@ export default function AccidentSummary({ data, title = "Incident draft" }: { da
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-sm font-semibold text-ink-3">Not mentioned</p>
+            <p className="mt-1 text-sm font-semibold text-ink-3">{state("vehicles") === "unclear" ? "Unclear" : "Not mentioned"}</p>
           )}
         </div>
 
@@ -67,12 +71,14 @@ export default function AccidentSummary({ data, title = "Incident draft" }: { da
             label="Injury"
             value={data.injury_reported ? "Reported" : "None reported"}
             alert={data.injury_reported}
+            state={state("injury_reported")}
           />
           <Fact
             icon="block"
             label="Road"
             value={data.road_blocked ? "Blocked" : "Not blocked"}
             alert={data.road_blocked}
+            state={state("road_blocked")}
           />
         </div>
       </div>
@@ -80,17 +86,31 @@ export default function AccidentSummary({ data, title = "Incident draft" }: { da
   );
 }
 
+type FactState = "known" | "missing" | "unclear";
+
 function Fact({
   icon,
   label,
   value,
   alert,
+  state = "known",
 }: {
   icon: "injury" | "block";
   label: string;
   value: string;
   alert: boolean;
+  state?: FactState;
 }) {
+  // Not mentioned / unclear are shown as such — never as a confident "no".
+  if (state !== "known")
+    return (
+      <div className="rounded-xl border border-dashed border-hazard bg-hazard-soft/60 p-3 text-ink">
+        <p className="flex items-center gap-1.5 text-xs font-semibold opacity-80">
+          <Icon name={icon} className="h-3.5 w-3.5" /> {label}
+        </p>
+        <p className="mt-1 text-base font-bold">{state === "unclear" ? "Unclear" : "Not mentioned"}</p>
+      </div>
+    );
   return (
     <div className={`rounded-xl p-3 ${alert ? "bg-signal-soft text-signal-deep" : "bg-paper text-ink-2"}`}>
       <p className="flex items-center gap-1.5 text-xs font-semibold opacity-80">

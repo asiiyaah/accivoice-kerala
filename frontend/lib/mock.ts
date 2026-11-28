@@ -80,6 +80,13 @@ export async function mockAnalyze(transcript: string): Promise<AccidentAnalysis>
   if (includesAny(fix, NOT_BLOCKED)) blocked = false;
   else if (includesAny(fix, BLOCKED)) blocked = true;
 
+  const all = text + " " + fix;
+  const missing: AccidentAnalysis["missing_fields"] = [];
+  if (!location) missing.push("location");
+  if (!vehicles.length) missing.push("vehicles");
+  if (!includesAny(all, INJURY) && !includesAny(all, NO_INJURY)) missing.push("injury_reported");
+  if (!includesAny(all, BLOCKED) && !includesAny(all, NOT_BLOCKED)) missing.push("road_blocked");
+
   const critical = includesAny(text + " " + fix, CRITICAL);
   const priority: Priority = critical ? "CRITICAL" : injury || blocked ? "HIGH" : "MEDIUM";
 
@@ -90,6 +97,8 @@ export async function mockAnalyze(transcript: string): Promise<AccidentAnalysis>
     injury_reported: injury,
     road_blocked: blocked,
     priority,
+    missing_fields: missing,
+    uncertain_fields: [],
   };
 }
 
@@ -212,7 +221,10 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
   const all = load();
   const id = nextId(all);
   const now = new Date().toISOString();
-  const [lat, lon] = coordsFor(body.location) ?? [body.latitude ?? null, body.longitude ?? null];
+  // Same rule as the backend: a report needs a position (device first, then known place).
+  const [lat, lon] =
+    body.latitude != null && body.longitude != null ? [body.latitude, body.longitude] : (coordsFor(body.location) ?? [null, null]);
+  if (lat == null) throw new Error("We couldn't pin this location on the map. Please share your location and try again.");
   const incident: Incident = {
     id,
     transcript: body.transcript,

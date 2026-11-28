@@ -187,6 +187,12 @@ export async function analyze(transcript: string): Promise<AccidentAnalysis> {
   return normalizeAnalysis(data, transcript);
 }
 
+/** Where the incident is: the witness's device position, else the named place if known. */
+export function incidentCoords(body: Pick<CreateIncidentRequest, "latitude" | "longitude" | "location">) {
+  if (body.latitude != null && body.longitude != null) return [body.latitude, body.longitude] as [number, number];
+  return coordsFor(body.location);
+}
+
 export async function createIncident(body: CreateIncidentRequest): Promise<Incident> {
   const created = await createIncidentRaw(body);
   rememberReport(created.id, body.reporter_email);
@@ -196,12 +202,11 @@ export async function createIncident(body: CreateIncidentRequest): Promise<Incid
 async function createIncidentRaw(body: CreateIncidentRequest): Promise<Incident> {
   if (USE_MOCK) return mockCreateIncident(body);
   if (!body.location) throw new Error("Please say where the accident happened before sending.");
-  // Backend requires coordinates: witness's device first, then the known place,
-  // then the district centre as a last resort (approximate).
-  const [latitude, longitude] =
-    body.latitude != null && body.longitude != null
-      ? [body.latitude, body.longitude]
-      : (coordsFor(body.location) ?? KOCHI_CENTER);
+  // Backend requires coordinates: witness's device first, then the known place.
+  // Never invent a position — the UI asks the witness to share location instead.
+  const point = incidentCoords(body);
+  if (!point) throw new Error("We couldn't pin this location on the map. Please share your location and try again.");
+  const [latitude, longitude] = point;
   const b = await request<BackendIncident>("/api/incidents", {
     method: "POST",
     // Reporter contact fields are not sent: the backend schema rejects unknown
@@ -264,6 +269,8 @@ function normalizeAnalysis(
     injury_reported: Boolean(data.injury_reported),
     road_blocked: Boolean(data.road_blocked),
     priority: PRIORITIES.includes(priority) ? priority : "MEDIUM",
+    missing_fields: Array.isArray(data.missing_fields) ? data.missing_fields : [],
+    uncertain_fields: Array.isArray(data.uncertain_fields) ? data.uncertain_fields : [],
   };
 }
 

@@ -27,7 +27,13 @@ export interface AccidentAnalysis {
   injury_reported: boolean;
   road_blocked: boolean;
   priority: Priority;
+  /** Facts the witness never mentioned (false here means "unknown", not "no"). */
+  missing_fields?: AnalysisField[];
+  /** Facts mentioned but unclear ("I think…", "not sure if…"). */
+  uncertain_fields?: string[];
 }
+
+export type AnalysisField = "location" | "vehicles" | "injury_reported" | "road_blocked";
 
 export interface TimelineEvent {
   time: string; // ISO timestamp

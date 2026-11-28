@@ -77,6 +77,8 @@ export default function Review() {
           <AccidentSummary data={analysis} />
         </div>
 
+        <GapsHint analysis={analysis} />
+
         {missingLocation && (
           <p className="flex gap-2.5 rounded-xl border border-hazard bg-hazard-soft p-3.5 text-sm text-ink">
             <Icon name="pin" className="h-5 w-5 shrink-0" />
@@ -170,5 +172,23 @@ export default function Review() {
         </div>
       )}
     </main>
+  );
+}
+
+const ASK: Record<string, string> = {
+  injury_reported: "is anyone hurt?",
+  road_blocked: "is the road blocked?",
+  vehicles: "which vehicles are involved?",
+};
+
+/** Gently ask for facts the witness didn't mention or was unsure about (location has its own prompt). */
+function GapsHint({ analysis }: { analysis: NonNullable<ReturnType<typeof useReport>["report"]["analysis"]> }) {
+  const gaps = [...new Set([...(analysis.missing_fields ?? []), ...(analysis.uncertain_fields ?? [])])].filter((f) => ASK[f]);
+  if (!gaps.length || !analysis.location) return null;
+  return (
+    <p className="rounded-xl border border-line bg-card px-4 py-3 text-sm text-ink-2">
+      If you know, tap <b className="text-ink">Correct</b> and tell us: {gaps.map((g) => ASK[g]).join(" ")} It&apos;s fine
+      to send without it.
+    </p>
   );
 }

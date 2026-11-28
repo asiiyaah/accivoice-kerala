@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "@/components/Icon";
 import ReportHeader from "@/components/ReportHeader";
-import { createIncident } from "@/lib/api";
+import LocationChip from "@/components/LocationChip";
+import { createIncident, incidentCoords } from "@/lib/api";
 import { isEmail, isPhone, useAuth } from "@/lib/auth";
 import { useReport } from "@/lib/report-store";
 
@@ -50,9 +51,15 @@ export default function ReporterDetails() {
     email: form.email.trim() && !isEmail(form.email) ? "Enter a valid email address" : null,
   };
   const invalid = Boolean(errors.phone || errors.email);
+  // A report must be placed on the map; never guess a position.
+  const needsLocation = !incidentCoords({
+    location: analysis.location,
+    latitude: report.coords?.[0],
+    longitude: report.coords?.[1],
+  });
 
   async function submit(withContact: boolean) {
-    if (busy) return;
+    if (busy || needsLocation) return;
     if (withContact) {
       setTouched(true);
       if (invalid) return;
@@ -102,6 +109,16 @@ export default function ReporterDetails() {
           <span className="flex-1 truncate font-semibold">{analysis.location}</span>
           <span className="text-xs font-bold uppercase tracking-wider text-ink-3">{analysis.priority}</span>
         </div>
+
+        {needsLocation && (
+          <div role="alert" className="mt-3 space-y-3 rounded-2xl border-2 border-hazard bg-hazard-soft p-4 text-sm">
+            <p>
+              <b>We can&apos;t pin &ldquo;{analysis.location}&rdquo; on the map.</b> Share your location so responders can
+              find the accident — or go back and name a nearby junction or landmark.
+            </p>
+            <LocationChip />
+          </div>
+        )}
 
         <form
           className="mt-5 space-y-3"
@@ -157,7 +174,7 @@ export default function ReporterDetails() {
 
           <button
             type="submit"
-            disabled={busy}
+            disabled={busy || needsLocation}
             className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-go py-[18px] text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.2)] transition active:translate-y-px disabled:opacity-60"
           >
             {busy ? "Sending report…" : (
@@ -171,7 +188,7 @@ export default function ReporterDetails() {
         <button
           type="button"
           onClick={() => submit(false)}
-          disabled={busy}
+          disabled={busy || needsLocation}
           className="mt-3 w-full py-2.5 text-center text-sm font-semibold text-ink-2 underline-offset-4 hover:underline"
         >
           Skip — submit without contact details
