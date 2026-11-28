@@ -29,6 +29,11 @@ app.include_router(incidents_router)
 app.include_router(response_router)
 
 
+@app.get("/")
+def root() -> dict[str, str]:
+    return {"message": "AcciVoice Kerala API is running"}
+
+
 @app.get("/health")
 def health() -> dict[str, str]:
     return {"status": "ok", "service": "accivoice-backend"}
