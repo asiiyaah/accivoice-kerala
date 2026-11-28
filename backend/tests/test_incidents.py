@@ -281,9 +281,11 @@ def test_reporter_owns_incident_and_cannot_manage_responses(client):
             json=body,
         )
         assert response.status_code == 403
-    assert client.post(
+    analysis = client.post(
         "/api/analyze", headers=client.reporter_headers, json={"transcript": "test transcript"}
-    ).status_code == 501
+    )
+    assert analysis.status_code == 200
+    assert analysis.json()["transcript"] == "test transcript"
 
 
 def test_police_can_access_dashboard_and_update_responses(client):

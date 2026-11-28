@@ -1,21 +1,46 @@
+"""Transcript-only accident analysis endpoint."""
+
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
 
 from app.models.user import User
 from app.routes.dependencies import require_reporter
+from app.schemas.analysis import AnalysisRequest, AnalysisResponse
+from app.services.ai_extraction import extract_accident_information
+from app.services.priority_service import classify_priority
 
-router = APIRouter(prefix="/api", tags=["analysis"])
-
-
-class TranscriptRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    transcript: str = Field(min_length=1)
+router = APIRouter(tags=["analysis"])
 
 
-@router.post("/analyze")
-def analyze_transcript(
-    _payload: TranscriptRequest,
+@router.post(
+    "/api/analyze",
+    response_model=AnalysisResponse,
+    summary="Analyze an accident transcript",
+    description=(
+        "Extract reported accident details from transcript text. This prototype uses deterministic "
+        "mock rules; it does not transcribe audio or create an incident."
+    ),
+    responses={
+        422: {"description": "Transcript is blank, too long, or has an invalid request shape."},
+        500: {"description": "Transcript analysis failed."},
+    },
+)
+def analyze(
+    payload: AnalysisRequest,
     _: User = Depends(require_reporter),
-) -> None:
-    # The separate AI/voice feature owns extraction; this route establishes its protected handoff.
-    raise HTTPException(status_code=501, detail="Transcript extraction is not configured")
+) -> AnalysisResponse:
+    """Return structured analysis without writing to the incident database."""
+    try:
+        facts = extract_accident_information(payload.transcript)
+        priority = classify_priority(
+            payload.transcript,
+            injury_reported=bool(facts["injury_reported"]),
+            road_blocked=bool(facts["road_blocked"]),
+        )
+        return AnalysisResponse(
+            transcript=payload.transcript,
+            **facts,
+            priority=priority,
+        )
+    except Exception as exc:
+        # Keep internal implementation details out of the public error response.
+        raise HTTPException(status_code=500, detail="Transcript analysis failed") from exc

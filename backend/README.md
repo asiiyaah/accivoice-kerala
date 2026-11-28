@@ -13,7 +13,7 @@ FastAPI backend for the AcciVoice Kerala road accident reporting demo. The backe
 
 ## Requirements and setup
 
-Python 3.11 or newer is supported; the project environment is Python 3.14.0. In Windows PowerShell:
+Python 3.11 or newer is supported. The implementation was checked with Python 3.11. In Windows PowerShell:
 
 ```powershell
 cd backend
@@ -112,7 +112,7 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/api/auth/me -Headers $headers
 
 `REPORTER` users can read incidents explicitly linked through account creation or a valid claim. Guest incident creation does not require a token. `POLICE` users can list all incidents, read any incident, and manage police, ambulance, hospital, traffic, voice-update, and resolution endpoints. Protected calls without a valid token return 401; authenticated users with the wrong role receive 403. The incident request schema rejects client-supplied `reporter_id` and backend-controlled response fields.
 
-The `/api/analyze` route is protected for reporters. Transcript extraction belongs to the separate AI/voice implementation and currently returns 501 until that service is connected.
+The `/api/analyze` route is protected for reporters. It extracts structured fields from transcript text without creating an incident; speech-to-text remains a client-side responsibility.
 
 For local demos, seed one police account using environment-configured credentials. From `backend` in PowerShell:
 
@@ -124,6 +124,54 @@ python -m app.seed_demo_police
 This creates `police@accivoice.demo` / `Demo Police Officer` with the password supplied in that shell. These example credentials are for local demos only. The password is not stored in source code or `.env.example`; production police access must be provisioned securely.
 
 ## API
+
+### Analyze a witness transcript
+
+`POST /api/analyze` accepts transcript text only. Wispr Flow or another client performs speech-to-text; the backend does not receive audio and does not create or persist an incident.
+
+Example request:
+
+```json
+{
+  "transcript": "Bike accident near Kakkanad. Rider injured. Road blocked."
+}
+```
+
+Example response:
+
+```json
+{
+  "transcript": "Bike accident near Kakkanad. Rider injured. Road blocked.",
+  "location": "Kakkanad",
+  "vehicles": ["bike"],
+  "injury_reported": true,
+  "road_blocked": true,
+  "priority": "HIGH",
+  "language": "English",
+  "missing_fields": [],
+  "uncertain_fields": []
+}
+```
+
+The response includes the required citizen UI fields (`transcript`, `location`, `vehicles`, `injury_reported`, `road_blocked`, and `priority`) plus `language`, `missing_fields`, and `uncertain_fields`. An unclear location is `null`; no location or coordinates are invented. Vehicle values are lowercase. For compatibility with the citizen UI, unreported injury and road blockage are returned as `false`; `missing_fields` marks fields that were not stated, and `uncertain_fields` marks statements the deterministic rules could not resolve.
+
+Corrections can be appended to the transcript using `Correction from witness:`. Multiple correction blocks are accepted, and later recognized corrections override earlier values. The `transcript` in the response remains the full original input, including correction text.
+
+This repository currently uses a deterministic mock extractor. It recognizes a small set of English, Manglish, and Malayalam words and patterns; it is not an LLM and should not be treated as broad language understanding. No AI provider, model, or API key has been selected. The mock keeps the route usable for local integration while the team decides whether to add a provider.
+
+Priority rules are intentionally simple and unvalidated: explicit immediate danger reports such as unconsciousness, not breathing, severe bleeding, or being trapped are `CRITICAL`; otherwise reported injury or road blockage is `HIGH`; all other reports are `MEDIUM`. These values describe reported urgency, not a medical diagnosis.
+
+Blank or whitespace-only transcripts and invalid request bodies return HTTP 422 with FastAPI validation details. Unexpected extraction errors return HTTP 500 with a generic detail message. The OpenAPI request and response schemas and examples are available at `http://127.0.0.1:8000/docs`.
+
+#### Manual Wispr Flow check
+
+1. Start the backend using the run command below.
+2. Open the citizen report text field and activate Wispr Flow.
+3. Speak a short report in Malayalam, Manglish, or English and check that the transcript appears in the field.
+4. Send that text as JSON to `POST http://127.0.0.1:8000/api/analyze`.
+5. Confirm the response preserves the text and shows the extracted fields. Use manual typing if Wispr Flow is unavailable.
+
+Wispr Flow was not available for an end-to-end dictation test in this environment. This workflow does not imply direct audio processing by FastAPI.
 
 All JSON status values are uppercase. Invalid fields and status values return HTTP 422. Unknown incident IDs return HTTP 404. Responses include incident timestamps and a chronological `timeline`.
 
