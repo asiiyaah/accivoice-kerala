@@ -2,7 +2,8 @@
 
 from collections.abc import Generator
 
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, text
+from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
@@ -39,8 +40,12 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
-def init_db() -> None:
+def init_db(target_engine: Engine = engine) -> None:
     # Import models before create_all so their tables are registered on Base.
     from app.models import incident  # noqa: F401
 
-    Base.metadata.create_all(bind=engine)
+    Base.metadata.create_all(bind=target_engine)
+    # create_all does not add new columns to an existing prototype database.
+    if "reporter_id" not in {column["name"] for column in inspect(target_engine).get_columns("incidents")}:
+        with target_engine.begin() as connection:
+            connection.execute(text("ALTER TABLE incidents ADD COLUMN reporter_id INTEGER REFERENCES users(id)"))

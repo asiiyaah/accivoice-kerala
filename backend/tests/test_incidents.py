@@ -1,12 +1,21 @@
+import os
+
+os.environ.setdefault("JWT_SECRET_KEY", "test-only-jwt-secret-do-not-deploy-123456789")
+
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, inspect, select, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.main as main_module
 from app.config import Settings
-from app.database import Base, build_engine, get_db, normalize_database_url
+from app.database import Base, build_engine, get_db, init_db, normalize_database_url
+from app.models.incident import Incident
+from app.models.user import User
+from app.services.auth import create_access_token, hash_password
+
+TEST_PASSWORD_HASH = hash_password("TestPassword123!")
 
 
 @pytest.fixture
@@ -14,6 +23,13 @@ def client(monkeypatch):
     engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     Base.metadata.create_all(engine)
+    db = TestingSession()
+    reporter = User(name="Test Reporter", email="reporter-fixture@example.com", password_hash=TEST_PASSWORD_HASH, role="REPORTER")
+    police = User(name="Test Officer", email="police-fixture@example.com", password_hash=TEST_PASSWORD_HASH, role="POLICE")
+    db.add_all([reporter, police])
+    db.commit()
+    reporter_id, police_id = reporter.id, police.id
+    db.close()
 
     def override_get_db():
         db = TestingSession()
@@ -25,6 +41,10 @@ def client(monkeypatch):
     monkeypatch.setattr(main_module, "init_db", lambda: Base.metadata.create_all(engine))
     main_module.app.dependency_overrides[get_db] = override_get_db
     with TestClient(main_module.app) as test_client:
+        test_client.reporter_id = reporter_id
+        test_client.reporter_headers = {"Authorization": f"Bearer {create_access_token(reporter_id)}"}
+        test_client.police_headers = {"Authorization": f"Bearer {create_access_token(police_id)}"}
+        test_client.testing_session_factory = TestingSession
         yield test_client
     main_module.app.dependency_overrides.clear()
     Base.metadata.drop_all(engine)
@@ -32,7 +52,7 @@ def client(monkeypatch):
 
 
 def create_incident(client):
-    response = client.post("/api/incidents", json={
+    response = client.post("/api/incidents", headers=client.reporter_headers, json={
         "transcript": "Bike and car collision near Kakkanad",
         "location": "Kakkanad Junction", "latitude": 10.0123, "longitude": 76.3567,
         "vehicles": ["bike", "car"], "injury_reported": True,
@@ -40,6 +60,91 @@ def create_incident(client):
     })
     assert response.status_code == 201
     return response.json()
+
+
+def police_call(client, method, path, **kwargs):
+    return client.request(method, path, headers=client.police_headers, **kwargs)
+
+
+def test_reporter_registration_login_current_user_and_password_redaction(client):
+    payload = {"name": "New Reporter", "email": "New.Reporter@example.com", "password": "new-password-123"}
+    registered = client.post("/api/auth/register", json=payload)
+    assert registered.status_code == 201
+    body = registered.json()
+    assert body["token_type"] == "bearer"
+    assert body["user"]["email"] == "new.reporter@example.com"
+    assert body["user"]["role"] == "REPORTER"
+    assert "password_hash" not in body["user"]
+    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    current_user = client.get("/api/auth/me", headers=headers)
+    assert current_user.status_code == 200
+    assert current_user.json() == body["user"]
+    assert "password_hash" not in current_user.json()
+
+    duplicate = client.post("/api/auth/register", json=payload)
+    assert duplicate.status_code == 409
+    police_escalation = client.post("/api/auth/register", json={**payload, "email": "bad@example.com", "role": "POLICE"})
+    assert police_escalation.status_code == 422
+
+    login = client.post("/api/auth/login", json={"email": payload["email"], "password": payload["password"]})
+    assert login.status_code == 200
+    assert "password_hash" not in login.json()
+    assert client.post("/api/auth/login", json={"email": payload["email"], "password": "wrong-password"}).status_code == 401
+    with client.testing_session_factory() as db:
+        stored = db.scalar(select(User).where(User.email == "new.reporter@example.com"))
+        assert stored.password_hash != payload["password"]
+
+
+def test_protected_endpoint_requires_token(client):
+    incident_body = {
+        "location": "Kakkanad Junction", "latitude": 10.0123, "longitude": 76.3567,
+    }
+    assert client.post("/api/incidents", json=incident_body).status_code == 401
+    assert client.get("/api/incidents").status_code == 401
+    assert client.get("/api/incidents/ACC-9999").status_code == 401
+    assert client.post("/api/incidents/ACC-1001/police", json={"status": "DISPATCHED"}).status_code == 401
+    assert client.post("/api/analyze", json={"transcript": "accident"}).status_code == 401
+
+
+def test_reporter_owns_incident_and_cannot_manage_responses(client):
+    incident = create_incident(client)
+    assert client.get(f"/api/incidents/{incident['id']}", headers=client.reporter_headers).status_code == 200
+    assert client.get("/api/incidents", headers=client.reporter_headers).status_code == 403
+    other_reporter = client.post("/api/auth/register", json={
+        "name": "Other Reporter", "email": "other@example.com", "password": "OtherPassword123!",
+    }).json()
+    other_headers = {"Authorization": f"Bearer {other_reporter['access_token']}"}
+    assert client.get(f"/api/incidents/{incident['id']}", headers=other_headers).status_code == 404
+    with client.testing_session_factory() as db:
+        stored = db.get(Incident, incident["id"])
+        assert stored.reporter_id == client.reporter_id
+
+    injected = client.post("/api/incidents", headers=client.reporter_headers, json={
+        "location": "Kakkanad", "latitude": 10.01, "longitude": 76.35, "reporter_id": 999,
+    })
+    assert injected.status_code == 422
+    response = client.post(
+        f"/api/incidents/{incident['id']}/police",
+        headers=client.reporter_headers,
+        json={"status": "DISPATCHED"},
+    )
+    assert response.status_code == 403
+    assert client.post(
+        "/api/analyze", headers=client.reporter_headers, json={"transcript": "test transcript"}
+    ).status_code == 501
+
+
+def test_police_can_access_dashboard_and_update_responses(client):
+    incident = create_incident(client)
+    dashboard = police_call(client, "GET", "/api/incidents")
+    assert dashboard.status_code == 200
+    assert any(item["id"] == incident["id"] for item in dashboard.json())
+    updated = police_call(
+        client, "POST", f"/api/incidents/{incident['id']}/police", json={"status": "DISPATCHED"}
+    )
+    assert updated.status_code == 200
+    assert updated.json()["police_status"] == "DISPATCHED"
+    assert client.get(f"/api/incidents/{incident['id']}", headers=client.police_headers).status_code == 200
 
 
 def test_database_url_supports_sqlite_and_render_postgresql(monkeypatch):
@@ -61,16 +166,26 @@ def test_database_url_supports_sqlite_and_render_postgresql(monkeypatch):
     postgres_engine.dispose()
 
 
+def test_database_initialization_adds_reporter_id_to_existing_sqlite_schema():
+    legacy_engine = create_engine("sqlite://")
+    with legacy_engine.begin() as connection:
+        connection.execute(text("CREATE TABLE incidents (id VARCHAR(32) PRIMARY KEY)"))
+    init_db(legacy_engine)
+    columns = {column["name"] for column in inspect(legacy_engine).get_columns("incidents")}
+    assert "reporter_id" in columns
+    legacy_engine.dispose()
+
+
 def test_health_and_incident_crud(client):
     assert client.get("/health").json() == {"status": "ok", "service": "accivoice-backend"}
     incident = create_incident(client)
     assert incident["id"].startswith("ACC-")
     assert incident["timeline"][0]["event"] == "ACCIDENT_REPORTED"
-    assert client.get(f"/api/incidents/{incident['id']}").json()["transcript"].startswith("Bike")
-    assert len(client.get("/api/incidents", params={"priority": "HIGH"}).json()) == 1
-    assert client.get("/api/incidents", params={"status": "RESPONDING"}).json() == []
-    assert client.get("/api/incidents/ACC-9999").status_code == 404
-    assert client.post("/api/incidents", json={"location": "Here", "latitude": 999, "longitude": 0}).status_code == 422
+    assert client.get(f"/api/incidents/{incident['id']}", headers=client.reporter_headers).json()["transcript"].startswith("Bike")
+    assert len(police_call(client, "GET", "/api/incidents", params={"priority": "HIGH"}).json()) == 1
+    assert police_call(client, "GET", "/api/incidents", params={"status": "RESPONDING"}).json() == []
+    assert client.get("/api/incidents/ACC-9999", headers=client.reporter_headers).status_code == 404
+    assert client.post("/api/incidents", headers=client.reporter_headers, json={"location": "Here", "latitude": 999, "longitude": 0}).status_code == 422
 
 
 @pytest.mark.parametrize(("path", "body", "field", "value"), [
@@ -81,34 +196,34 @@ def test_health_and_incident_crud(client):
 ])
 def test_individual_response_workflows(client, path, body, field, value):
     incident = create_incident(client)
-    response = client.post(f"/api/incidents/{incident['id']}/{path}", json=body)
+    response = police_call(client, "POST", f"/api/incidents/{incident['id']}/{path}", json=body)
     assert response.status_code == 200
     assert response.json()[field] == value
     assert len(response.json()["timeline"]) >= 2
-    assert client.post(f"/api/incidents/{incident['id']}/{path}", json=body).json()["timeline"] == response.json()["timeline"]
+    assert police_call(client, "POST", f"/api/incidents/{incident['id']}/{path}", json=body).json()["timeline"] == response.json()["timeline"]
 
 
 def test_combined_voice_timeline_resolution_and_facilities(client):
     incident = create_incident(client)
-    updated = client.patch(f"/api/incidents/{incident['id']}/response", json={
+    updated = police_call(client, "PATCH", f"/api/incidents/{incident['id']}/response", json={
         "police_status": "DISPATCHED", "ambulance_status": "EN_ROUTE",
         "hospital_status": "NOTIFIED", "traffic_status": "DIVERSION_INITIATED",
         "message": "Response teams updated",
     }).json()
     assert updated["status"] == "RESPONDING"
     assert len(updated["timeline"]) == 6
-    same = client.patch(f"/api/incidents/{incident['id']}/response", json={
+    same = police_call(client, "PATCH", f"/api/incidents/{incident['id']}/response", json={
         "police_status": "DISPATCHED", "ambulance_status": "EN_ROUTE",
         "hospital_status": "NOTIFIED", "traffic_status": "DIVERSION_INITIATED",
     }).json()
     assert len(same["timeline"]) == len(updated["timeline"])
-    voiced = client.post(f"/api/incidents/{incident['id']}/voice-update", json={
+    voiced = police_call(client, "POST", f"/api/incidents/{incident['id']}/voice-update", json={
         "transcript": "Officers are on scene", "police_status": "ARRIVED",
     }).json()
     assert voiced["police_status"] == "ARRIVED"
-    resolved = client.post(f"/api/incidents/{incident['id']}/resolve").json()
+    resolved = police_call(client, "POST", f"/api/incidents/{incident['id']}/resolve").json()
     assert resolved["status"] == "RESOLVED"
     assert resolved["timeline"][-1]["event"] == "INCIDENT_RESOLVED"
-    assert client.post(f"/api/incidents/{incident['id']}/police", json={"status": "INVALID"}).status_code == 422
+    assert police_call(client, "POST", f"/api/incidents/{incident['id']}/police", json={"status": "INVALID"}).status_code == 422
     facilities = client.get("/api/facilities/nearby", params={"latitude": 10.0123, "longitude": 76.3567}).json()
     assert facilities and facilities[0]["distance_km"] >= 0

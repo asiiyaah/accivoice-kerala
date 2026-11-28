@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.incident import Incident
+from app.models.user import User
 from app.routes.incidents import get_incident
+from app.routes.dependencies import require_police
 from app.schemas.incident import AmbulanceStatus, HospitalStatus, IncidentOut, PoliceStatus, TrafficStatus
 from app.schemas.response import NearbyFacility, ResponseUpdate, StatusUpdate, VoiceUpdate
 from app.services.location_service import find_nearby_facilities
@@ -55,35 +57,35 @@ def apply_response_updates(
 
 
 @router.post("/incidents/{incident_id}/police", response_model=IncidentOut)
-def update_police(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db)) -> Incident:
+def update_police(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
     incident = get_incident(db, incident_id)
     apply_response_updates(db, incident, {"police_status": payload.status}, payload.message)
     return get_incident(db, incident_id)
 
 
 @router.post("/incidents/{incident_id}/ambulance", response_model=IncidentOut)
-def update_ambulance(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db)) -> Incident:
+def update_ambulance(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
     incident = get_incident(db, incident_id)
     apply_response_updates(db, incident, {"ambulance_status": payload.status}, payload.message)
     return get_incident(db, incident_id)
 
 
 @router.post("/incidents/{incident_id}/hospital", response_model=IncidentOut)
-def update_hospital(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db)) -> Incident:
+def update_hospital(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
     incident = get_incident(db, incident_id)
     apply_response_updates(db, incident, {"hospital_status": payload.status}, payload.message, payload.hospital_name)
     return get_incident(db, incident_id)
 
 
 @router.post("/incidents/{incident_id}/traffic", response_model=IncidentOut)
-def update_traffic(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db)) -> Incident:
+def update_traffic(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
     incident = get_incident(db, incident_id)
     apply_response_updates(db, incident, {"traffic_status": payload.status}, payload.message)
     return get_incident(db, incident_id)
 
 
 @router.patch("/incidents/{incident_id}/response", response_model=IncidentOut)
-def update_response(incident_id: str, payload: ResponseUpdate, db: Session = Depends(get_db)) -> Incident:
+def update_response(incident_id: str, payload: ResponseUpdate, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
     incident = get_incident(db, incident_id)
     apply_response_updates(
         db, incident,
@@ -94,7 +96,7 @@ def update_response(incident_id: str, payload: ResponseUpdate, db: Session = Dep
 
 
 @router.post("/incidents/{incident_id}/voice-update", response_model=IncidentOut)
-def voice_update(incident_id: str, payload: VoiceUpdate, db: Session = Depends(get_db)) -> Incident:
+def voice_update(incident_id: str, payload: VoiceUpdate, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
     incident = get_incident(db, incident_id)
     updates = {key: value for key, value in payload.model_dump().items() if key.endswith("_status")}
     message = payload.message or payload.transcript or "Officer voice update received"
@@ -107,7 +109,7 @@ def voice_update(incident_id: str, payload: VoiceUpdate, db: Session = Depends(g
 
 
 @router.post("/incidents/{incident_id}/resolve", response_model=IncidentOut)
-def resolve_incident(incident_id: str, db: Session = Depends(get_db)) -> Incident:
+def resolve_incident(incident_id: str, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
     incident = get_incident(db, incident_id)
     if incident.status != "RESOLVED":
         incident.status = "RESOLVED"
