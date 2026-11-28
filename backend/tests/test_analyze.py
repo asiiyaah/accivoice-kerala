@@ -1,6 +1,7 @@
 import pytest
 from pydantic import ValidationError
 
+from app.main import app
 from app.routes.analyze import analyze
 from app.schemas.analysis import AnalysisRequest
 
@@ -32,3 +33,12 @@ def test_analyze_uses_correction_without_changing_transcript_echo():
 def test_analyze_request_validation_rejects_blank_transcript():
     with pytest.raises(ValidationError):
         AnalysisRequest(transcript="   ")
+
+
+def test_openapi_documents_analysis_request_and_response_examples():
+    operation = app.openapi()["paths"]["/api/analyze"]["post"]
+    assert operation["summary"] == "Analyze an accident transcript"
+    assert "422" in operation["responses"]
+    assert "500" in operation["responses"]
+    request_schema = AnalysisRequest.model_json_schema()
+    assert request_schema["examples"][0]["transcript"].startswith("Bike accident")

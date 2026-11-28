@@ -26,9 +26,20 @@ class MissingAnalysisField(StrEnum):
 
 
 class AnalysisRequest(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {"transcript": "Bike accident near Kakkanad. Rider injured. Road blocked."}
+            ]
+        },
+    )
 
-    transcript: str = Field(min_length=1, max_length=5000)
+    transcript: str = Field(
+        min_length=1,
+        max_length=5000,
+        description="Original witness transcript. Audio is not accepted by this endpoint.",
+    )
 
     @field_validator("transcript")
     @classmethod
@@ -39,13 +50,30 @@ class AnalysisRequest(BaseModel):
 
 
 class AnalysisResponse(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+    model_config = ConfigDict(
+        extra="forbid",
+        json_schema_extra={
+            "examples": [
+                {
+                    "transcript": "Bike accident near Kakkanad. Rider injured. Road blocked.",
+                    "location": "Kakkanad",
+                    "vehicles": ["bike"],
+                    "injury_reported": True,
+                    "road_blocked": True,
+                    "priority": "HIGH",
+                    "language": "English",
+                    "missing_fields": [],
+                    "uncertain_fields": [],
+                }
+            ]
+        },
+    )
 
-    transcript: str
-    location: str | None = None
-    vehicles: list[str] = Field(default_factory=list)
-    injury_reported: bool = False
-    road_blocked: bool = False
+    transcript: str = Field(description="Unchanged original transcript supplied by the caller.")
+    location: str | None = Field(default=None, description="Stated location, or null when not understood.")
+    vehicles: list[str] = Field(default_factory=list, description="Lowercase vehicle names recognized in the transcript.")
+    injury_reported: bool = Field(default=False, description="False when injury was not reported; check missing_fields.")
+    road_blocked: bool = Field(default=False, description="False when blockage was not reported; check missing_fields.")
     priority: AnalysisPriority = AnalysisPriority.MEDIUM
     language: AnalysisLanguage = AnalysisLanguage.UNKNOWN
     missing_fields: list[MissingAnalysisField] = Field(default_factory=list)
