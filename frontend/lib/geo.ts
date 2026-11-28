@@ -32,10 +32,20 @@ export const FACILITIES: Facility[] = [
   { id: "P004", name: "Palarivattom Police Station", type: "police", latitude: 10.0045, longitude: 76.3061 },
 ];
 
+/**
+ * Coordinates for a spoken place name. Exact match first, then a known place whose
+ * main word appears in the text ("Kakkanad", "near Edappally signal" → Edappally).
+ */
 export function coordsFor(location: string | null | undefined): [number, number] | null {
   if (!location) return null;
-  const key = Object.keys(PLACES).find((p) => p.toLowerCase() === location.toLowerCase());
-  return key ? PLACES[key] : null;
+  const text = location.toLowerCase();
+  const exact = Object.keys(PLACES).find((p) => p.toLowerCase() === text);
+  if (exact) return PLACES[exact];
+  const partial = Object.keys(PLACES).find((p) => {
+    const main = p.toLowerCase().replace(/\s+junction$/, "");
+    return new RegExp(`\\b${main}\\b`).test(text);
+  });
+  return partial ? PLACES[partial] : null;
 }
 
 /** Great-circle distance in km. */
