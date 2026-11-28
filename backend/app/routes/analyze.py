@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 
 from app.schemas.analysis import AnalysisRequest, AnalysisResponse
 from app.services.ai_extraction import extract_accident_information
+from app.services.correction_service import apply_analysis_corrections
 from app.services.priority_service import classify_priority
 
 router = APIRouter(tags=["analysis"])
@@ -25,6 +26,9 @@ router = APIRouter(tags=["analysis"])
 def analyze(payload: AnalysisRequest) -> AnalysisResponse:
     """Return structured analysis without writing to the incident database."""
     try:
+        if payload.extracted is not None and payload.corrections is not None:
+            return apply_analysis_corrections(payload.extracted, payload.corrections)
+
         facts = extract_accident_information(payload.transcript)
         priority = classify_priority(
             payload.transcript,
