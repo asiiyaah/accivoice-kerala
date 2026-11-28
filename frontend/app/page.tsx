@@ -2,8 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { MicIcon } from "@/components/VoiceButton";
+import Icon from "@/components/Icon";
+import { Brand } from "@/components/ReportHeader";
+import { USE_MOCK } from "@/lib/api";
 import { useReport } from "@/lib/report-store";
+
+const HOW = [
+  { n: "01", t: "Speak", d: "Malayalam, Manglish or English" },
+  { n: "02", t: "Check", d: "Confirm what we understood" },
+  { n: "03", t: "Help moves", d: "Police, ambulance, hospital" },
+];
 
 export default function Home() {
   const router = useRouter();
@@ -16,55 +24,88 @@ export default function Home() {
 
   return (
     <main className="flex flex-1 flex-col">
-      <header className="flex items-center gap-2">
-        <span className="grid h-9 w-9 place-items-center rounded-lg bg-red-700 text-lg text-white">🚨</span>
-        <div>
-          <h1 className="text-lg font-bold leading-tight">AcciVoice Kerala</h1>
-          <p className="text-xs text-slate-500">Voice-first accident reporting</p>
-        </div>
+      <header className="flex items-center justify-between">
+        <Brand />
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2">
+          <span className="h-1.5 w-1.5 rounded-full bg-go" />
+          {USE_MOCK ? "Demo mode" : "Live"}
+        </span>
       </header>
 
-      <section className="flex flex-1 flex-col items-center justify-center gap-8 text-center">
-        <div className="space-y-2">
-          <h2 className="text-3xl font-extrabold tracking-tight">Saw an accident?</h2>
-          <p className="text-slate-600">
-            Just tell us what you see — in Malayalam, Manglish or English.
-            <br />
-            No forms to fill.
-          </p>
-        </div>
+      <section className="mt-10 animate-rise">
+        <p lang="ml" className="font-display text-[44px] font-bold leading-[1.05] tracking-tight">
+          അപകടം
+          <br />
+          കണ്ടോ?
+        </p>
+        <h1 className="mt-3 max-w-[18rem] text-lg font-medium leading-snug text-ink-2">
+          Saw an accident? <span className="text-ink">Just say what you see.</span> We&apos;ll get the
+          right help moving.
+        </h1>
+      </section>
 
+      <section className="relative my-10 flex flex-1 items-center justify-center">
+        <span className="absolute h-64 w-64 animate-ring rounded-full border-2 border-signal/40" aria-hidden />
+        <span
+          className="absolute h-64 w-64 animate-ring rounded-full border-2 border-signal/40 [animation-delay:-1.2s]"
+          aria-hidden
+        />
         <button
           type="button"
           onClick={startReport}
-          className="flex aspect-square w-64 max-w-full flex-col items-center justify-center gap-3 rounded-full bg-red-600 text-white shadow-[0_12px_40px_-8px_rgba(220,38,38,0.6)] ring-8 ring-red-100 transition active:scale-95"
+          className="group relative flex h-60 w-60 flex-col items-center justify-center gap-2 rounded-full bg-signal text-white shadow-[0_24px_50px_-18px_rgb(181_35_19/0.75),inset_0_-8px_0_rgb(0_0_0/0.18),inset_0_6px_0_rgb(255_255_255/0.12)] transition active:scale-[0.96] active:shadow-[inset_0_-3px_0_rgb(0_0_0/0.2)]"
         >
-          <MicIcon className="h-16 w-16" />
-          <span className="text-2xl font-extrabold leading-tight">
+          <span className="grid h-16 w-16 place-items-center rounded-full bg-white/15 ring-1 ring-white/25">
+            <Icon name="mic" className="h-9 w-9" strokeWidth={2.2} />
+          </span>
+          <span className="font-display text-[30px] font-bold leading-none tracking-tight">
             Report
             <br />
-            Accident
+            accident
           </span>
+          <span className="text-xs font-bold uppercase tracking-[0.18em] text-white/75">Tap &amp; speak</span>
         </button>
-
-        <p className="text-sm text-slate-500" lang="ml">
-          അപകടം കണ്ടോ? ടാപ്പ് ചെയ്ത് സംസാരിക്കൂ
-        </p>
       </section>
 
-      <footer className="space-y-3 text-center">
-        {report.incidentId && (
-          <Link
-            href={`/incidents/${report.incidentId}`}
-            className="block rounded-xl border border-slate-200 bg-white px-4 py-3 font-semibold text-slate-800 shadow-sm"
-          >
-            View your report {report.incidentId} →
-          </Link>
-        )}
-        <p className="text-xs text-slate-500">
-          In immediate danger? Call <a href="tel:112" className="font-bold text-red-700 underline">112</a>
-        </p>
-      </footer>
+      <ol className="grid grid-cols-3 gap-2">
+        {HOW.map((h) => (
+          <li key={h.n} className="rounded-xl border border-line bg-card/70 p-3">
+            <p className="font-mono text-[11px] font-bold text-signal">{h.n}</p>
+            <p className="mt-1 text-sm font-bold leading-tight">{h.t}</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-ink-3">{h.d}</p>
+          </li>
+        ))}
+      </ol>
+
+      {report.incidentId && (
+        <Link
+          href={`/incidents/${report.incidentId}`}
+          className="mt-3 flex items-center justify-between rounded-xl bg-ink px-4 py-3.5 text-white"
+        >
+          <span className="text-sm">
+            Your report <span className="font-mono font-bold text-hazard">{report.incidentId}</span>
+          </span>
+          <span className="inline-flex items-center gap-1 text-sm font-bold">
+            Track <Icon name="arrow" className="h-4 w-4" />
+          </span>
+        </Link>
+      )}
+
+      <a
+        href="tel:112"
+        className="mt-3 flex items-stretch overflow-hidden rounded-xl border border-ink/80 bg-card"
+      >
+        <span className="hazard w-3 shrink-0" aria-hidden />
+        <span className="flex flex-1 items-center justify-between px-4 py-3">
+          <span className="text-sm text-ink-2">
+            Someone in immediate danger?
+            <span className="block font-bold text-ink">Call emergency services</span>
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-2 font-mono text-lg font-bold text-white">
+            <Icon name="phone" className="h-4 w-4" /> 112
+          </span>
+        </span>
+      </a>
     </main>
   );
 }

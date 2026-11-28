@@ -9,6 +9,7 @@
  * full recognised text so far; onListeningChange reports start/stop.
  */
 import { useEffect, useRef, useState } from "react";
+import Icon from "./Icon";
 
 export type VoiceLang = "ml-IN" | "en-IN";
 
@@ -18,6 +19,7 @@ interface Props {
   lang?: VoiceLang;
   size?: "lg" | "md";
   label?: string;
+  tone?: "light" | "dark";
 }
 
 // Minimal typings — the Web Speech API isn't in TypeScript's DOM lib.
@@ -52,6 +54,7 @@ export default function VoiceButton({
   lang = "en-IN",
   size = "lg",
   label,
+  tone = "light",
 }: Props) {
   const [supported, setSupported] = useState(true);
   const [listening, setListening] = useState(false);
@@ -101,43 +104,46 @@ export default function VoiceButton({
 
   if (!supported) return null;
 
-  const dim = size === "lg" ? "h-24 w-24" : "h-16 w-16";
-  const icon = size === "lg" ? "h-10 w-10" : "h-7 w-7";
+  const lg = size === "lg";
+  const dark = tone === "dark";
 
   return (
-    <div className="flex flex-col items-center gap-2">
+    <div className="flex flex-col items-center gap-3">
       <button
         type="button"
         onClick={listening ? stop : start}
         aria-pressed={listening}
         aria-label={listening ? "Stop listening" : label ?? "Start speaking"}
-        className={`relative grid ${dim} place-items-center rounded-full text-white shadow-lg transition active:scale-95 ${
-          listening ? "bg-red-600" : "bg-slate-900"
+        className={`relative grid ${lg ? "h-24 w-24" : "h-14 w-14"} place-items-center rounded-full transition active:scale-95 ${
+          listening
+            ? "bg-signal text-white shadow-[0_0_0_6px_rgb(226_50_31/0.25)]"
+            : dark
+              ? "bg-white text-night"
+              : "bg-ink text-white"
         }`}
       >
         {listening && (
-          <span className="absolute inset-0 animate-pulse-ring rounded-full bg-red-500" aria-hidden />
+          <>
+            <span className="absolute inset-0 animate-ring rounded-full bg-signal" aria-hidden />
+            <span className="absolute inset-0 animate-ring rounded-full bg-signal [animation-delay:-1.2s]" aria-hidden />
+          </>
         )}
         {listening ? (
-          <span className={`relative ${size === "lg" ? "h-8 w-8" : "h-5 w-5"} rounded-md bg-white`} />
+          <span className={`relative ${lg ? "h-7 w-7" : "h-4 w-4"} rounded-[5px] bg-white`} />
         ) : (
-          <MicIcon className={`relative ${icon}`} />
+          <MicIcon className={`relative ${lg ? "h-10 w-10" : "h-6 w-6"}`} />
         )}
       </button>
-      <span className="text-sm font-medium text-slate-600">
-        {listening ? "Listening… tap to stop" : label ?? "Tap to speak"}
-      </span>
-      {error && <span className="text-sm text-red-600">{error}</span>}
+      {lg && (
+        <span className={`text-sm font-semibold ${dark ? "text-white/60" : "text-ink-2"}`}>
+          {listening ? "Listening — tap to stop" : label ?? "Tap to speak"}
+        </span>
+      )}
+      {error && <span className="text-sm font-semibold text-signal">{error}</span>}
     </div>
   );
 }
 
 export function MicIcon({ className = "" }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden>
-      <rect x="9" y="2" width="6" height="12" rx="3" />
-      <path d="M5 10a7 7 0 0 0 14 0" />
-      <path d="M12 17v5" />
-    </svg>
-  );
+  return <Icon name="mic" className={className} strokeWidth={2.1} />;
 }

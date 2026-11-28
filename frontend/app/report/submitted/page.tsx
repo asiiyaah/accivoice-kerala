@@ -3,6 +3,8 @@
 import { useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import Icon, { type IconName } from "@/components/Icon";
+import ReportHeader from "@/components/ReportHeader";
 import { useReport } from "@/lib/report-store";
 
 export default function Submitted() {
@@ -14,39 +16,70 @@ export default function Submitted() {
   }, [ready, report.incidentId, router]);
 
   if (!ready || !report.incidentId) return null;
-  const injured = report.analysis?.injury_reported;
+  const a = report.analysis;
+
+  const alerted: { icon: IconName; t: string }[] = [
+    { icon: "police", t: "Police are being alerted" },
+    ...(a?.injury_reported ? [{ icon: "ambulance" as const, t: "Ambulance requested" }] : []),
+    ...(a?.injury_reported ? [{ icon: "hospital" as const, t: "Nearby hospital will be notified" }] : []),
+    ...(a?.road_blocked ? [{ icon: "traffic" as const, t: "Traffic response flagged" }] : []),
+  ];
 
   return (
-    <main className="flex flex-1 flex-col items-center justify-center gap-6 text-center">
-      <div className="grid h-24 w-24 place-items-center rounded-full bg-green-100 text-5xl" aria-hidden>
-        ✅
-      </div>
-      <div className="space-y-2">
-        <h1 className="text-2xl font-extrabold">Report sent. Help is being coordinated.</h1>
-        <p className="text-slate-600">Your incident ID</p>
-        <p className="font-mono text-4xl font-black tracking-wider text-red-700">{report.incidentId}</p>
-      </div>
+    <main className="flex flex-1 flex-col">
+      <ReportHeader step={2} />
 
-      <ul className="w-full space-y-2 rounded-2xl bg-white p-4 text-left text-sm shadow-sm">
-        <li>👮 Police are being alerted</li>
-        {injured && <li>🚑 An ambulance has been requested</li>}
-        {report.analysis?.road_blocked && <li>🚧 Traffic response has been flagged</li>}
-      </ul>
+      <section className="mt-8 flex-1">
+        <div className="grid h-16 w-16 animate-rise place-items-center rounded-2xl bg-go text-white">
+          <svg viewBox="0 0 24 24" className="h-9 w-9" fill="none" stroke="currentColor" strokeWidth={2.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <path d="m5 12.5 4.5 4.5L19 7.5" strokeDasharray="40" className="animate-draw" />
+          </svg>
+        </div>
+        <h1 className="mt-5 font-display text-[34px] font-bold leading-[1.05] tracking-tight">
+          Report sent.
+          <br />
+          <span className="text-ink-2">Help is being coordinated.</span>
+        </h1>
 
-      {injured && (
-        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-          Stay safe. Don&apos;t move injured people unless there&apos;s immediate danger.
-        </p>
-      )}
+        <article className="mt-6 overflow-hidden rounded-2xl bg-ink text-white">
+          <div className="px-5 pb-4 pt-5">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">Incident ID</p>
+            <p className="mt-1 font-mono text-[40px] font-bold leading-none tracking-wide text-hazard">
+              {report.incidentId}
+            </p>
+            {a?.location && <p className="mt-2 text-sm text-white/65">{a.location}</p>}
+          </div>
+          <div className="h-3 bg-[radial-gradient(circle_at_6px_50%,var(--color-paper)_5px,transparent_5.5px)] bg-[length:16px_12px] bg-repeat-x" aria-hidden />
+          <ul className="space-y-3 px-5 pb-5 pt-4">
+            {alerted.map((x, i) => (
+              <li key={x.t} className="flex animate-rise items-center gap-3 text-sm" style={{ animationDelay: `${0.25 + i * 0.12}s` }}>
+                <span className="grid h-8 w-8 place-items-center rounded-lg bg-white/10">
+                  <Icon name={x.icon} className="h-4 w-4" />
+                </span>
+                {x.t}
+              </li>
+            ))}
+          </ul>
+        </article>
 
-      <div className="w-full space-y-3">
+        {a?.injury_reported && (
+          <p className="mt-4 flex gap-2.5 rounded-xl border border-hazard bg-hazard-soft p-3.5 text-sm">
+            <Icon name="injury" className="h-5 w-5 shrink-0" />
+            <span>
+              <b>Stay safe.</b> Don&apos;t move injured people unless they&apos;re in immediate danger.
+            </span>
+          </p>
+        )}
+      </section>
+
+      <div className="mt-6 space-y-2">
         <Link
           href={`/incidents/${report.incidentId}`}
-          className="block rounded-2xl bg-red-600 py-5 text-xl font-bold text-white shadow-lg"
+          className="flex items-center justify-center gap-2 rounded-2xl bg-signal py-5 text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.2)]"
         >
-          Track response →
+          Track the response <Icon name="arrow" className="h-5 w-5" />
         </Link>
-        <Link href="/" className="block py-2 font-semibold text-slate-600">
+        <Link href="/" className="block py-2.5 text-center text-sm font-semibold text-ink-2">
           Back to home
         </Link>
       </div>

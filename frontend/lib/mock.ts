@@ -129,8 +129,8 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
     selected_hospital: null,
     selected_ambulance: null,
     timeline: [
-      { time: now, event: "🚨 Accident reported" },
-      { time: now, event: "✅ Witness confirmed report" },
+      { time: now, event: "Accident reported" },
+      { time: now, event: "Witness confirmed report" },
     ],
     created_at: now,
     updated_at: now,
@@ -160,28 +160,28 @@ export async function mockGetIncident(id: string): Promise<Incident> {
     inc.updated_at = at(s);
   };
 
-  step(8, "👮 Police dispatched", () => {
+  step(8, "Police dispatched", () => {
     inc.police_status = "DISPATCHED";
     inc.status = "IN_PROGRESS";
   });
   if (inc.injury_reported) {
-    step(14, "🚑 Ambulance dispatched", () => {
+    step(14, "Ambulance dispatched", () => {
       inc.ambulance_status = "DISPATCHED";
       inc.selected_ambulance = "Ambulance Unit 1";
     });
-    step(20, "🏥 City Hospital notified", () => {
+    step(20, "City Hospital notified", () => {
       inc.hospital_status = "NOTIFIED";
       inc.selected_hospital = "City Hospital";
     });
-    step(26, "🚑 Ambulance en route", () => (inc.ambulance_status = "EN_ROUTE"));
+    step(26, "Ambulance en route", () => (inc.ambulance_status = "EN_ROUTE"));
   }
   if (inc.road_blocked) {
-    step(30, "🚧 Traffic diversion initiated", () => (inc.traffic_status = "DIVERSION_INITIATED"));
+    step(30, "Traffic diversion initiated", () => (inc.traffic_status = "DIVERSION_INITIATED"));
   }
   if (inc.injury_reported) {
-    step(44, "🚑 Ambulance arrived", () => (inc.ambulance_status = "ARRIVED"));
+    step(44, "Ambulance arrived", () => (inc.ambulance_status = "ARRIVED"));
   }
-  step(50, "👮 Police arrived", () => (inc.police_status = "ARRIVED"));
+  step(50, "Police arrived", () => (inc.police_status = "ARRIVED"));
 
   return inc;
 }

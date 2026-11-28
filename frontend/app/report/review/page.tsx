@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import AccidentSummary from "@/components/AccidentSummary";
-import BackLink from "@/components/BackLink";
+import Icon from "@/components/Icon";
+import ReportHeader from "@/components/ReportHeader";
 import VoiceButton from "@/components/VoiceButton";
 import { analyze, createIncident, withCorrection } from "@/lib/api";
 import { useReport } from "@/lib/report-store";
@@ -15,7 +16,7 @@ export default function Review() {
   const [correction, setCorrection] = useState("");
   const [busy, setBusy] = useState<null | "correct" | "submit">(null);
   const [error, setError] = useState<string | null>(null);
-  const [showTranscript, setShowTranscript] = useState(false);
+  const [updated, setUpdated] = useState(false);
   const correctionRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
@@ -37,10 +38,11 @@ export default function Review() {
     setError(null);
     try {
       const transcript = withCorrection(report.transcript, correction);
-      const updated = await analyze(transcript);
-      update({ transcript, analysis: updated });
+      const next = await analyze(transcript);
+      update({ transcript, analysis: next });
       setCorrection("");
       setCorrecting(false);
+      setUpdated(true);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Couldn't apply the correction");
     } finally {
@@ -63,103 +65,121 @@ export default function Review() {
   }
 
   const missingLocation = !analysis.location;
+  const [said, ...fixes] = report.transcript.split(/\n*Correction from witness:\s*/);
 
   return (
     <main className="flex flex-1 flex-col">
-      <BackLink href="/report/listening" label="Speak again" />
+      <ReportHeader back={{ href: "/report/listening", label: "Speak again" }} step={1} />
 
-      <section className="mt-4 flex-1 space-y-4">
-        <div>
-          <h1 className="text-2xl font-extrabold">Here&apos;s what I understood</h1>
-          <p className="text-slate-600">Check the details. Is this right?</p>
+      <section className="mt-8 flex-1 space-y-4">
+        <div className="animate-rise">
+          <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight">
+            Here&apos;s what I understood.
+          </h1>
+          <p className="mt-1.5 text-ink-2">
+            {updated ? "Updated with your correction. Look right now?" : "Is this right? Nothing is sent until you confirm."}
+          </p>
         </div>
 
-        <AccidentSummary data={analysis} />
+        <div key={JSON.stringify(analysis)} className="animate-rise">
+          <AccidentSummary data={analysis} />
+        </div>
 
         {missingLocation && (
-          <p className="rounded-xl bg-amber-50 p-3 text-sm font-medium text-amber-800">
-            Please tell us where it happened so responders can find it — tap <b>Correct</b> and say
-            the place or a nearby landmark.
+          <p className="flex gap-2.5 rounded-xl border border-hazard bg-hazard-soft p-3.5 text-sm text-ink">
+            <Icon name="pin" className="h-5 w-5 shrink-0" />
+            <span>
+              <b>Where did it happen?</b> Responders need a place. Tap <b>Correct</b> and say a junction
+              or nearby landmark.
+            </span>
           </p>
         )}
 
-        <div className="rounded-xl bg-white p-4 text-sm shadow-sm">
-          <button
-            type="button"
-            onClick={() => setShowTranscript((s) => !s)}
-            aria-expanded={showTranscript}
-            className="flex w-full items-center justify-between font-semibold text-slate-700"
-          >
-            What you said <span aria-hidden>{showTranscript ? "▲" : "▼"}</span>
-          </button>
-          {showTranscript && (
-            <p className="mt-2 whitespace-pre-wrap italic text-slate-600">{report.transcript}</p>
-          )}
-        </div>
-
-        {correcting && (
-          <div className="space-y-3 rounded-2xl border-2 border-amber-300 bg-amber-50 p-4">
-            <p className="font-semibold text-amber-900">What should I fix?</p>
-            <p className="-mt-2 text-sm text-amber-800">e.g. &ldquo;I said Kakkanad, not Kalamassery&rdquo;</p>
-            <label htmlFor="correction" className="sr-only">Correction</label>
-            <textarea
-              id="correction"
-              ref={correctionRef}
-              value={correction}
-              onChange={(e) => setCorrection(e.target.value)}
-              rows={3}
-              className="w-full resize-none rounded-xl border border-amber-300 bg-white p-3 text-lg outline-none focus:border-amber-500"
-            />
-            <div className="flex items-center justify-between gap-3">
-              <VoiceButton size="md" onTranscript={onCorrectionSpeech} label="Say correction" />
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCorrecting(false);
-                    setCorrection("");
-                  }}
-                  className="rounded-xl px-4 py-3 font-semibold text-slate-600"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  onClick={applyCorrection}
-                  disabled={!correction.trim() || busy !== null}
-                  className="rounded-xl bg-amber-500 px-4 py-3 font-bold text-white disabled:bg-slate-300"
-                >
-                  {busy === "correct" ? "Updating…" : "Update"}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <details className="group rounded-2xl border border-line bg-card/60 px-4 py-3 text-sm">
+          <summary className="flex cursor-pointer list-none items-center justify-between font-bold text-ink-2">
+            What you said
+            <span className="text-ink-3 transition group-open:rotate-180" aria-hidden>▾</span>
+          </summary>
+          <p className="mt-2 font-display text-base leading-snug text-ink">&ldquo;{said.trim()}&rdquo;</p>
+          {fixes.map((f, i) => (
+            <p key={i} className="mt-2 border-l-2 border-hazard pl-2.5 text-ink-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-ink-3">Correction</span>
+              <br />
+              {f.trim()}
+            </p>
+          ))}
+        </details>
 
         {error && (
-          <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">
+          <p role="alert" className="rounded-xl bg-signal-soft p-3 text-sm font-medium text-signal-deep">
             {error}
           </p>
         )}
       </section>
 
-      {!correcting && (
-        <div className="mt-6 grid grid-cols-[1fr_2fr] gap-3">
+      {correcting ? (
+        <div className="sticky bottom-4 mt-6 animate-rise rounded-3xl bg-ink p-5 text-white shadow-2xl">
+          <div className="flex items-start justify-between">
+            <div>
+              <p className="font-display text-xl font-bold">What should I fix?</p>
+              <p className="text-sm text-white/55">e.g. &ldquo;I said Kakkanad, not Kalamassery&rdquo;</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setCorrecting(false);
+                setCorrection("");
+              }}
+              className="-mr-1 -mt-1 rounded-full px-2 py-1 text-sm font-semibold text-white/55 hover:text-white"
+            >
+              Cancel
+            </button>
+          </div>
+          <label htmlFor="correction" className="sr-only">Correction</label>
+          <textarea
+            id="correction"
+            ref={correctionRef}
+            value={correction}
+            onChange={(e) => setCorrection(e.target.value)}
+            rows={2}
+            placeholder="Speak or type the correction…"
+            className="mt-3 w-full resize-none rounded-xl bg-night-2 p-3 font-display text-lg text-white caret-signal outline-none ring-1 ring-night-line placeholder:text-white/25 focus:ring-hazard"
+          />
+          <div className="mt-3 flex items-center gap-3">
+            <VoiceButton size="md" tone="dark" onTranscript={onCorrectionSpeech} label="Say correction" />
+            <button
+              type="button"
+              onClick={applyCorrection}
+              disabled={!correction.trim() || busy !== null}
+              className="flex-1 rounded-2xl bg-hazard py-4 font-bold text-ink disabled:bg-night-line disabled:text-white/35"
+            >
+              {busy === "correct" ? "Updating…" : "Update details"}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="mt-6 grid grid-cols-[auto_1fr] gap-2.5">
           <button
             type="button"
             onClick={() => setCorrecting(true)}
             disabled={busy !== null}
-            className="rounded-2xl border-2 border-slate-300 bg-white py-5 text-lg font-bold text-slate-800"
+            className="flex items-center gap-2 rounded-2xl border-2 border-ink bg-card px-5 py-[18px] font-bold"
           >
-            ✏️ Correct
+            <Icon name="edit" className="h-5 w-5" /> Correct
           </button>
           <button
             type="button"
             onClick={confirm}
             disabled={busy !== null || missingLocation}
-            className="rounded-2xl bg-green-600 py-5 text-xl font-bold text-white shadow-lg transition active:scale-[0.98] disabled:bg-slate-300 disabled:shadow-none"
+            className="flex items-center justify-center gap-2 rounded-2xl bg-go py-[18px] text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.2)] transition active:translate-y-px disabled:bg-line disabled:text-ink-3 disabled:shadow-none"
           >
-            {busy === "submit" ? "Sending…" : "✅ Confirm & send"}
+            {busy === "submit" ? (
+              "Sending…"
+            ) : (
+              <>
+                <Icon name="check" className="h-5 w-5" strokeWidth={2.6} /> Confirm &amp; send
+              </>
+            )}
           </button>
         </div>
       )}

@@ -1,84 +1,101 @@
 import type { AccidentAnalysis, Priority } from "@/types/incident";
+import Icon from "./Icon";
 
-const VEHICLE_ICON: Record<string, string> = {
-  bike: "🏍️",
-  scooter: "🛵",
-  car: "🚗",
-  bus: "🚌",
-  lorry: "🚚",
-  truck: "🚚",
-  auto: "🛺",
-  pedestrian: "🚶",
-  bicycle: "🚲",
-};
-
-export const PRIORITY_STYLE: Record<Priority, { dot: string; chip: string; label: string }> = {
-  CRITICAL: { dot: "🟣", chip: "bg-purple-100 text-purple-800 ring-purple-300", label: "CRITICAL priority" },
-  HIGH: { dot: "🔴", chip: "bg-red-100 text-red-800 ring-red-300", label: "HIGH priority" },
-  MEDIUM: { dot: "🟠", chip: "bg-amber-100 text-amber-800 ring-amber-300", label: "MEDIUM priority" },
+const PRIORITY: Record<Priority, { cls: string; label: string }> = {
+  CRITICAL: { cls: "bg-ink text-hazard", label: "Critical" },
+  HIGH: { cls: "bg-signal text-white", label: "High" },
+  MEDIUM: { cls: "bg-hazard text-ink", label: "Medium" },
 };
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 type Data = Pick<AccidentAnalysis, "location" | "vehicles" | "injury_reported" | "road_blocked" | "priority">;
 
-/** "Here's what I understood" — big, scannable rows; missing facts are flagged, not guessed. */
-export default function AccidentSummary({ data }: { data: Data }) {
-  const p = PRIORITY_STYLE[data.priority] ?? PRIORITY_STYLE.MEDIUM;
-  const vehicles = data.vehicles.length
-    ? data.vehicles.map((v) => `${VEHICLE_ICON[v.toLowerCase()] ?? "🚘"} ${cap(v)}`).join("  +  ")
-    : null;
+/**
+ * The accident as an incident "ticket" — large, scannable facts.
+ * Missing facts are flagged rather than guessed.
+ */
+export default function AccidentSummary({ data, title = "Incident draft" }: { data: Data; title?: string }) {
+  const p = PRIORITY[data.priority] ?? PRIORITY.MEDIUM;
 
   return (
-    <ul className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white shadow-sm">
-      <Row icon="📍" label="Location" value={data.location} missing="Location not understood" />
-      <Row icon="🚗" label="Vehicles" value={vehicles} missing="Vehicles not mentioned" />
-      <Row
-        icon="🩹"
-        label="Injury"
-        value={data.injury_reported ? "Injury reported" : "No injury reported"}
-        tone={data.injury_reported ? "alert" : undefined}
-      />
-      <Row
-        icon="🚧"
-        label="Road"
-        value={data.road_blocked ? "Road blocked" : "Road not blocked"}
-        tone={data.road_blocked ? "alert" : undefined}
-      />
-      <li className="flex items-center justify-between gap-3 px-4 py-4">
-        <span className="text-sm font-medium text-slate-500">Reported urgency</span>
-        <span className={`rounded-full px-3 py-1 text-sm font-bold ring-1 ${p.chip}`}>
-          {p.dot} {p.label}
-        </span>
-      </li>
-    </ul>
+    <article className="overflow-hidden rounded-2xl border border-line bg-card shadow-[0_1px_0_rgb(0_0_0/0.04),0_12px_30px_-20px_rgb(23_20_15/0.35)]">
+      <div className="hazard h-2" aria-hidden />
+
+      <header className="flex items-center justify-between px-5 pt-4">
+        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3">{title}</p>
+        <p className={`rounded-md px-2 py-1 text-[11px] font-bold uppercase tracking-[0.12em] ${p.cls}`}>
+          {p.label} priority
+        </p>
+      </header>
+
+      <div className="px-5 pb-5 pt-3">
+        <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-3">
+          <Icon name="pin" className="h-3.5 w-3.5" /> Location
+        </p>
+        {data.location ? (
+          <p className="mt-1 font-display text-[28px] font-bold leading-tight tracking-tight">{data.location}</p>
+        ) : (
+          <p className="mt-1 font-display text-2xl font-bold leading-tight text-signal">Not understood yet</p>
+        )}
+      </div>
+
+      <div className="perforation h-3 bg-paper-2/60" aria-hidden />
+
+      <div className="space-y-4 px-5 py-5">
+        <div>
+          <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-3">
+            <Icon name="car" className="h-3.5 w-3.5" /> Vehicles
+          </p>
+          {data.vehicles.length ? (
+            <ul className="mt-2 flex flex-wrap gap-1.5">
+              {data.vehicles.map((v) => (
+                <li key={v} className="rounded-lg border border-ink/15 bg-paper px-3 py-1.5 text-sm font-bold">
+                  {cap(v)}
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="mt-1 text-sm font-semibold text-ink-3">Not mentioned</p>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 gap-2.5">
+          <Fact
+            icon="injury"
+            label="Injury"
+            value={data.injury_reported ? "Reported" : "None reported"}
+            alert={data.injury_reported}
+          />
+          <Fact
+            icon="block"
+            label="Road"
+            value={data.road_blocked ? "Blocked" : "Not blocked"}
+            alert={data.road_blocked}
+          />
+        </div>
+      </div>
+    </article>
   );
 }
 
-function Row({
+function Fact({
   icon,
   label,
   value,
-  missing,
-  tone,
+  alert,
 }: {
-  icon: string;
+  icon: "injury" | "block";
   label: string;
-  value: string | null;
-  missing?: string;
-  tone?: "alert";
+  value: string;
+  alert: boolean;
 }) {
   return (
-    <li className="flex items-center gap-4 px-4 py-4">
-      <span className="text-2xl" aria-hidden>{icon}</span>
-      <div className="min-w-0">
-        <p className="text-xs font-medium uppercase tracking-wide text-slate-500">{label}</p>
-        {value ? (
-          <p className={`text-lg font-bold ${tone === "alert" ? "text-red-700" : "text-slate-900"}`}>{value}</p>
-        ) : (
-          <p className="text-lg font-semibold text-amber-700">⚠️ {missing}</p>
-        )}
-      </div>
-    </li>
+    <div className={`rounded-xl p-3 ${alert ? "bg-signal-soft text-signal-deep" : "bg-paper text-ink-2"}`}>
+      <p className="flex items-center gap-1.5 text-xs font-semibold opacity-80">
+        <Icon name={icon} className="h-3.5 w-3.5" /> {label}
+      </p>
+      <p className="mt-1 text-base font-bold">{value}</p>
+    </div>
   );
 }
