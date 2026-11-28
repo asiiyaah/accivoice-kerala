@@ -75,17 +75,6 @@ CRITICAL_PATTERNS = (
 )
 
 
-@dataclass
-class ExtractionFacts:
-    location: str | None
-    vehicles: list[str]
-    injury_reported: bool
-    road_blocked: bool
-    injury_mentioned: bool
-    road_blocked_mentioned: bool
-    uncertain_fields: list[str]
-
-
 def _matches(text: str, patterns: tuple[str, ...]) -> bool:
     lowered = text.lower()
     return any(re.search(pattern, lowered) if pattern.startswith(r"\b") else pattern in lowered for pattern in patterns)
@@ -120,6 +109,20 @@ def _extract_location(text: str) -> str | None:
     return None
 
 
+def _location_is_incomplete(text: str, location: str | None) -> bool:
+    if location is None:
+        return False
+    if re.fullmatch(r"(?:the |a |an )?(?:junction|scene|roadside|area|place|nearby)", location, re.IGNORECASE):
+        return True
+    return bool(
+        re.search(
+            r"\b(?:near|at)\s+(?:the\s+|a\s+)?(?:junction|scene|roadside)(?:[.!?;,\n]|$)",
+            text,
+            re.IGNORECASE,
+        )
+    )
+
+
 def _extract_vehicles(text: str) -> list[str]:
     found: list[str] = []
     lowered = text.lower()
@@ -140,7 +143,10 @@ def _is_uncertain(text: str, field: str) -> bool:
     if field == "vehicles":
         return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:vehicle|involved|what)\b", text, re.IGNORECASE))
     if field == "location":
-        return bool(re.search(r"\b(?:not sure|unsure|uncertain|unclear)\b.{0,50}\b(?:where|location|place)\b", text, re.IGNORECASE))
+        return bool(
+            re.search(r"\b(?:not sure|unsure|uncertain|unclear)\b.{0,50}\b(?:where|location|place)\b", text, re.IGNORECASE)
+            or re.search(r"\b(?:near|at)\s+(?:the\s+|a\s+)?(?:junction|scene|roadside)(?:[.!?;,\n]|$)", text, re.IGNORECASE)
+        )
     if field == "injury_reported":
         return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:injur\w*|hurt|wound\w*)\b", text, re.IGNORECASE))
     if field == "road_blocked":
@@ -160,6 +166,8 @@ def extract_accident_information(transcript: str) -> dict[str, object]:
     road_blocked = False if _matches(original, ROAD_NEGATIVE) else _matches(original, ROAD_POSITIVE)
     road_mentioned = _matches(original, ROAD_NEGATIVE) or _matches(original, ROAD_POSITIVE)
     uncertain_fields = {field for field in ("location", "vehicles", "injury_reported", "road_blocked") if _is_uncertain(original, field)}
+    if _location_is_incomplete(original, location):
+        uncertain_fields.add("location")
     if "location" in uncertain_fields:
         location = None
     if "vehicles" in uncertain_fields:
