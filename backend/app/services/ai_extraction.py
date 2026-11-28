@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
 
 from app.services.language_service import detect_language
 from app.services.text_normalizer import normalize_for_extraction
@@ -157,7 +156,14 @@ def _is_uncertain(text: str, field: str) -> bool:
             or re.search(r"(?:പരിക്കുണ്ടോ|പരിക്കേറ്റിട്ടുണ്ടോ|injury\s+undo)\s*\?*", text, re.IGNORECASE)
         )
     if field == "road_blocked":
-        return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:road|traffic|block\w*|obstruction)\b", text, re.IGNORECASE))
+        uncertainty = r"\b(?:may|might|maybe|possibly|could be|not sure|unsure|uncertain)\b"
+        blockage = r"\b(?:road|traffic|block\w*|obstruction)\b"
+        return bool(
+            re.search(rf"{uncertainty}.{{0,70}}{blockage}", text, re.IGNORECASE)
+            or re.search(rf"{blockage}.{{0,70}}{uncertainty}", text, re.IGNORECASE)
+            or re.search(rf"{blockage}[^.!\n]{{0,40}}\?", text, re.IGNORECASE)
+            or re.search(r"(?:തടസ്സമുണ്ടോ|ഗതാഗത തടസ്സമുണ്ടോ|block\s+aano)\s*\?*", text, re.IGNORECASE)
+        )
     return False
 
 
@@ -256,4 +262,11 @@ def extract_accident_information(transcript: str) -> dict[str, object]:
 
 def is_critical_report(transcript: str) -> bool:
     """Recognize only explicit immediate danger language for CRITICAL priority."""
-    return _matches(normalize_for_extraction(transcript), CRITICAL_PATTERNS)
+    normalized = normalize_for_extraction(transcript)
+    normalized = re.sub(
+        r"\b(?:not\s+(?:unconscious|trapped|in\s+critical\s+condition)|no\s+(?:heavy|severe)\s+bleeding)\b",
+        " ",
+        normalized,
+        flags=re.IGNORECASE,
+    )
+    return _matches(normalized, CRITICAL_PATTERNS)
