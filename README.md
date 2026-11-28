@@ -682,6 +682,10 @@ Never commit `.env`.
 
 Use `.env.example` instead.
 
+## Google Maps (frontend)
+
+The control room and hospital incident maps use the Google Maps JavaScript API. Create a browser API key in Google Cloud, enable **Maps JavaScript API**, and restrict the key to the frontend's local and deployed website origins. Copy `frontend/.env.example` to `frontend/.env.local` and set `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`. This key is delivered to browsers, so apply website restrictions and Google Cloud quotas; do not use an unrestricted server credential. The map displays the app's incident and facility records. Facility assignment and distance calculations still use the backend facility data and straight-line distances.
+
 ---
 
 # 🚀 Local Development
