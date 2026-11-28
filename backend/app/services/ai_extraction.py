@@ -148,7 +148,14 @@ def _is_uncertain(text: str, field: str) -> bool:
             or re.search(r"\b(?:near|at)\s+(?:the\s+|a\s+)?(?:junction|scene|roadside)(?:[.!?;,\n]|$)", text, re.IGNORECASE)
         )
     if field == "injury_reported":
-        return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:injur\w*|hurt|wound\w*)\b", text, re.IGNORECASE))
+        uncertainty = r"\b(?:may|might|maybe|possibly|could be|not sure|unsure|uncertain)\b"
+        injury = r"\b(?:injur\w*|hurt|wound\w*|bleed\w*)\b"
+        return bool(
+            re.search(rf"{uncertainty}.{{0,70}}{injury}", text, re.IGNORECASE)
+            or re.search(rf"{injury}.{{0,70}}{uncertainty}", text, re.IGNORECASE)
+            or re.search(rf"{injury}[^.!\n]{{0,40}}\?", text, re.IGNORECASE)
+            or re.search(r"(?:പരിക്കുണ്ടോ|പരിക്കേറ്റിട്ടുണ്ടോ|injury\s+undo)\s*\?*", text, re.IGNORECASE)
+        )
     if field == "road_blocked":
         return bool(re.search(r"\b(?:not sure|unsure|uncertain)\b.{0,60}\b(?:road|traffic|block\w*|obstruction)\b", text, re.IGNORECASE))
     return False
