@@ -1,0 +1,14 @@
+[
+  {"id":"HOSP-001","name":"Government Medical College Hospital, Ernakulam","type":"hospital","latitude":10.0069,"longitude":76.3019},
+  {"id":"HOSP-002","name":"Aster Medcity, Cheranalloor","type":"hospital","latitude":10.0476,"longitude":76.2762},
+  {"id":"HOSP-003","name":"Amrita Hospital, Edappally","type":"hospital","latitude":10.0604,"longitude":76.2974},
+  {"id":"HOSP-004","name":"Lakeshore Hospital, Nettoor","type":"hospital","latitude":9.9141,"longitude":76.3217},
+  {"id":"HOSP-005","name":"Rajagiri Hospital, Aluva","type":"hospital","latitude":10.1096,"longitude":76.3507},
+  {"id":"HOSP-006","name":"Sunrise Hospital, Kakkanad","type":"hospital","latitude":10.0152,"longitude":76.3578},
+  {"id":"POL-001","name":"Kakkanad Police Station","type":"police","latitude":10.0128,"longitude":76.3602},
+  {"id":"POL-002","name":"Edappally Traffic Police Station","type":"police","latitude":10.0262,"longitude":76.3088},
+  {"id":"POL-003","name":"Aluva Police Station","type":"police","latitude":10.1076,"longitude":76.3516},
+  {"id":"AMB-001","name":"Ernakulam District Ambulance Base","type":"ambulance","latitude":10.0092,"longitude":76.3162},
+  {"id":"AMB-002","name":"Aluva Ambulance Base","type":"ambulance","latitude":10.1051,"longitude":76.3525},
+  {"id":"AMB-003","name":"Vyttila Ambulance Base","type":"ambulance","latitude":9.9674,"longitude":76.3188}
+]
