@@ -5,7 +5,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app.main as main_module
-from app.database import Base, get_db
+from app.config import Settings
+from app.database import Base, build_engine, get_db, normalize_database_url
 
 
 @pytest.fixture
@@ -39,6 +40,25 @@ def create_incident(client):
     })
     assert response.status_code == 201
     return response.json()
+
+
+def test_database_url_supports_sqlite_and_render_postgresql(monkeypatch):
+    monkeypatch.delenv("DATABASE_URL", raising=False)
+    assert Settings(_env_file=None).database_url == "sqlite:///./accivoice.db"
+
+    monkeypatch.setenv("DATABASE_URL", "postgresql://render-user@localhost/accivoice")
+    assert Settings(_env_file=None).database_url == "postgresql://render-user@localhost/accivoice"
+
+    sqlite_engine = build_engine("sqlite://")
+    assert sqlite_engine.dialect.name == "sqlite"
+    sqlite_engine.dispose()
+
+    url = "postgresql://render-user@localhost/accivoice"
+    assert normalize_database_url(url) == "postgresql+psycopg://render-user@localhost/accivoice"
+    postgres_engine = build_engine(url)
+    assert postgres_engine.dialect.name == "postgresql"
+    assert postgres_engine.dialect.driver == "psycopg"
+    postgres_engine.dispose()
 
 
 def test_health_and_incident_crud(client):

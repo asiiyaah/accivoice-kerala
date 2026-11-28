@@ -1,6 +1,6 @@
 # AcciVoice Kerala Backend
 
-FastAPI and SQLite backend for the AcciVoice Kerala road accident reporting demo. The backend accepts a witness confirmed incident from the separately developed voice and frontend layers, stores it, and simulates police, ambulance, hospital, and traffic response updates. No emergency service integration is performed.
+FastAPI backend for the AcciVoice Kerala road accident reporting demo. The backend accepts a witness confirmed incident from the separately developed voice and frontend layers, stores it, and simulates police, ambulance, hospital, and traffic response updates. No emergency service integration is performed.
 
 ## Architecture
 
@@ -28,7 +28,7 @@ If PowerShell blocks activation, use `Set-ExecutionPolicy -Scope Process Bypass`
 
 ## Configuration and run
 
-`DATABASE_URL` defaults to `sqlite:///./accivoice.db`, which stores the database in the current working directory. Copy `.env.example` to `.env` to make the setting explicit. Start from the `backend` directory:
+SQLite is used for local development, with `sqlite:///./accivoice.db` as the default. PostgreSQL is used for production deployment on Render. `DATABASE_URL` controls the database connection, so the same SQLAlchemy models and application work with both databases. Copy `.env.example` to `.env` for local development; Render supplies the production PostgreSQL connection URL through its `DATABASE_URL` environment variable. Do not hard-code a production connection URL. Start from the `backend` directory:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -77,7 +77,7 @@ Police, ambulance, hospital, and traffic request bodies use `status`; hospital m
 
 ## Database and development
 
-SQLAlchemy creates the SQLite tables at app startup. The incident table stores `vehicles` as JSON; `incident_events` stores each state change. This demo uses automatic table creation and does not use migrations. Response workflows are simulated and are not connected to emergency dispatch systems.
+SQLAlchemy creates the database tables at app startup for both SQLite and PostgreSQL. The incident table stores `vehicles` as JSON; `incident_events` stores each state change. This demo uses automatic table creation and does not use migrations. Response workflows are simulated and are not connected to emergency dispatch systems.
 
 Run the test suite from `backend`:
 
