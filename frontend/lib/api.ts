@@ -3,8 +3,18 @@ import type {
   CreateIncidentRequest,
   Incident,
   Priority,
+  ResponseUpdate,
+  VoiceUpdateResult,
 } from "@/types/incident";
-import { mockAnalyze, mockCreateIncident, mockGetIncident } from "./mock";
+import {
+  mockAnalyze,
+  mockCreateIncident,
+  mockGetIncident,
+  mockListIncidents,
+  mockResolve,
+  mockUpdateResponse,
+  mockVoiceUpdate,
+} from "./mock";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
@@ -68,4 +78,36 @@ function normalizeAnalysis(
     road_blocked: Boolean(data.road_blocked),
     priority: PRIORITIES.includes(priority) ? priority : "MEDIUM",
   };
+}
+
+// ---- Control room ---------------------------------------------------------------
+
+export async function listIncidents(): Promise<Incident[]> {
+  if (USE_MOCK) return mockListIncidents();
+  return request<Incident[]>("/api/incidents");
+}
+
+/** PATCH /api/incidents/{id}/response — set any response status / selected unit. */
+export async function updateResponse(id: string, patch: ResponseUpdate): Promise<Incident> {
+  if (USE_MOCK) return mockUpdateResponse(id, patch);
+  return request<Incident>(`/api/incidents/${encodeURIComponent(id)}/response`, {
+    method: "PATCH",
+    body: JSON.stringify(patch),
+  });
+}
+
+/** POST /api/incidents/{id}/voice-update — officer speaks, backend extracts and applies. */
+export async function voiceUpdate(id: string, transcript: string): Promise<VoiceUpdateResult> {
+  if (USE_MOCK) return mockVoiceUpdate(id, transcript);
+  const res = await request<VoiceUpdateResult | Incident>(
+    `/api/incidents/${encodeURIComponent(id)}/voice-update`,
+    { method: "POST", body: JSON.stringify({ transcript }) },
+  );
+  // Accept either { applied, incident } or a bare incident from the backend.
+  return "incident" in res ? res : { applied: {}, incident: res };
+}
+
+export async function resolveIncident(id: string): Promise<Incident> {
+  if (USE_MOCK) return mockResolve(id);
+  return request<Incident>(`/api/incidents/${encodeURIComponent(id)}/resolve`, { method: "POST" });
 }

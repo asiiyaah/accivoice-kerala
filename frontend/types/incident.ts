@@ -1,6 +1,6 @@
 export type Priority = "CRITICAL" | "HIGH" | "MEDIUM";
 
-export type IncidentStatus = "REPORTED" | "IN_PROGRESS" | "RESOLVED";
+export type IncidentStatus = "REPORTED" | "CONFIRMED" | "RESPONDING" | "RESOLVED";
 
 export type PoliceStatus = "PENDING" | "DISPATCHED" | "ARRIVED";
 
@@ -28,6 +28,7 @@ export interface AccidentAnalysis {
 export interface TimelineEvent {
   time: string; // ISO timestamp
   event: string;
+  actor?: string; // e.g. "Witness", "Control room", "Officer (voice)"
 }
 
 /** Shared incident object (matches the backend data contract in README). */
@@ -60,5 +61,37 @@ export interface Incident {
   updated_at: string;
 }
 
-/** Body for POST /api/incidents — a witness-confirmed analysis. */
-export type CreateIncidentRequest = AccidentAnalysis;
+/** Body for POST /api/incidents — a witness-confirmed analysis (+ device location if shared). */
+export type CreateIncidentRequest = AccidentAnalysis & {
+  latitude?: number | null;
+  longitude?: number | null;
+};
+
+/** Body for PATCH /api/incidents/{id}/response — only the fields that change. */
+export type ResponseUpdate = Partial<
+  Pick<
+    Incident,
+    | "police_status"
+    | "ambulance_status"
+    | "hospital_status"
+    | "traffic_status"
+    | "selected_hospital"
+    | "selected_ambulance"
+  >
+>;
+
+/** Result of POST /api/incidents/{id}/voice-update. */
+export interface VoiceUpdateResult {
+  applied: ResponseUpdate;
+  incident: Incident;
+}
+
+export type FacilityType = "hospital" | "ambulance" | "police";
+
+export interface Facility {
+  id: string;
+  name: string;
+  type: FacilityType;
+  latitude: number;
+  longitude: number;
+}

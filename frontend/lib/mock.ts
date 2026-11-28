@@ -7,8 +7,10 @@ import type {
   CreateIncidentRequest,
   Incident,
   Priority,
-  TimelineEvent,
+  ResponseUpdate,
+  VoiceUpdateResult,
 } from "@/types/incident";
+import { FACILITIES, coordsFor } from "./geo";
 
 const PLACES = [
   "Kakkanad Junction",
@@ -91,32 +93,132 @@ export async function mockAnalyze(transcript: string): Promise<AccidentAnalysis>
   };
 }
 
-// ---- Incidents (persisted in localStorage so the status page survives refresh) ----
+// ---- Incidents ----------------------------------------------------------------
+// Persisted in localStorage so the witness view and the control room (two tabs in
+// the same browser) share one simulated backend. Nothing here contacts real services.
 
-const STORE_KEY = "accivoice.mock.incidents";
+const STORE_KEY = "accivoice.mock.incidents.v2";
 
 function load(): Record<string, Incident> {
   if (typeof window === "undefined") return {};
   try {
-    return JSON.parse(localStorage.getItem(STORE_KEY) ?? "{}");
+    const raw = localStorage.getItem(STORE_KEY);
+    if (raw) return JSON.parse(raw);
   } catch {
-    return {};
+    /* fall through to seed */
   }
+  const seeded = seed();
+  save(seeded);
+  return seeded;
 }
 
 function save(all: Record<string, Incident>) {
   localStorage.setItem(STORE_KEY, JSON.stringify(all));
 }
 
+export function resetMockData() {
+  localStorage.removeItem(STORE_KEY);
+}
+
+const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
+
+/** A few earlier incidents so the dashboard isn't empty at demo start. */
+function seed(): Record<string, Incident> {
+  const base = (id: string, loc: string, min: number, extra: Partial<Incident>): Incident => {
+    const [lat, lon] = coordsFor(loc) ?? [null, null];
+    return {
+      id,
+      transcript: "",
+      location: loc,
+      latitude: lat,
+      longitude: lon,
+      vehicles: ["car"],
+      injury_reported: false,
+      road_blocked: false,
+      priority: "MEDIUM",
+      status: "REPORTED",
+      police_status: "PENDING",
+      ambulance_status: "NOT_REQUIRED",
+      hospital_status: "NOT_REQUIRED",
+      traffic_status: "NOT_REQUIRED",
+      selected_hospital: null,
+      selected_ambulance: null,
+      created_at: ago(min),
+      updated_at: ago(min),
+      timeline: [
+        { time: ago(min), event: "Accident reported", actor: "Witness" },
+        { time: ago(min), event: "Witness confirmed details", actor: "Witness" },
+      ],
+      ...extra,
+    };
+  };
+  const list = [
+    base("ACC-1021", "Aluva", 140, {
+      transcript: "Aluva bypass-il lorry-um car-um idichu. Driver-kku parikk und.",
+      vehicles: ["lorry", "car"],
+      injury_reported: true,
+      priority: "HIGH",
+      status: "RESOLVED",
+      police_status: "ARRIVED",
+      ambulance_status: "ARRIVED",
+      hospital_status: "ACCEPTED",
+      selected_ambulance: "Ambulance Unit 4",
+      selected_hospital: "District Hospital",
+      updated_at: ago(95),
+    }),
+    base("ACC-1022", "Vyttila", 26, {
+      transcript: "Vyttila hub-inte aduthu bus-um auto-um thammil idichu. Road block aanu.",
+      vehicles: ["bus", "auto"],
+      road_blocked: true,
+      priority: "HIGH",
+      status: "RESPONDING",
+      police_status: "DISPATCHED",
+      traffic_status: "DIVERSION_INITIATED",
+      updated_at: ago(18),
+    }),
+    base("ACC-1023", "Edappally", 7, {
+      transcript: "Edappally signal-il randu car thammil cheriya accident. Aarkum parikk illa.",
+      vehicles: ["car"],
+    }),
+  ];
+  list[0].timeline!.push(
+    { time: ago(136), event: "Police dispatched", actor: "Control room" },
+    { time: ago(135), event: "Ambulance Unit 4 dispatched", actor: "Control room" },
+    { time: ago(128), event: "District Hospital notified", actor: "Control room" },
+    { time: ago(122), event: "Ambulance arrived at scene", actor: "Ambulance team" },
+    { time: ago(110), event: "District Hospital accepted patient", actor: "Hospital" },
+    { time: ago(95), event: "Incident resolved", actor: "Control room" },
+  );
+  list[1].timeline!.push(
+    { time: ago(22), event: "Police dispatched", actor: "Control room" },
+    { time: ago(18), event: "Traffic diversion initiated", actor: "Traffic team" },
+  );
+  return Object.fromEntries(list.map((i) => [i.id, i]));
+}
+
+function nextId(all: Record<string, Incident>) {
+  const max = Object.keys(all).reduce((m, id) => Math.max(m, Number(id.split("-")[1]) || 0), 1020);
+  return `ACC-${max + 1}`;
+}
+
+function mustGet(all: Record<string, Incident>, id: string) {
+  const inc = all[id];
+  if (!inc) throw new Error(`Incident ${id} not found`);
+  return inc;
+}
+
 export async function mockCreateIncident(body: CreateIncidentRequest): Promise<Incident> {
   await delay(700);
   const all = load();
-  const id = `ACC-${1024 + Object.keys(all).length}`;
+  const id = nextId(all);
   const now = new Date().toISOString();
+  const [lat, lon] = coordsFor(body.location) ?? [body.latitude ?? null, body.longitude ?? null];
   const incident: Incident = {
     id,
     transcript: body.transcript,
     location: body.location ?? "Unknown location",
+    latitude: lat,
+    longitude: lon,
     vehicles: body.vehicles,
     injury_reported: body.injury_reported,
     road_blocked: body.road_blocked,
@@ -129,8 +231,8 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
     selected_hospital: null,
     selected_ambulance: null,
     timeline: [
-      { time: now, event: "Accident reported" },
-      { time: now, event: "Witness confirmed report" },
+      { time: now, event: "Accident reported", actor: "Witness" },
+      { time: now, event: "Witness confirmed details", actor: "Witness" },
     ],
     created_at: now,
     updated_at: now,
@@ -140,49 +242,131 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
   return incident;
 }
 
-/**
- * Simulates the response team acting on the incident over time, so the
- * status screen visibly progresses during a demo (one step every ~8s).
- */
+export async function mockListIncidents(): Promise<Incident[]> {
+  await delay(150);
+  return Object.values(load()).sort((a, b) => b.created_at.localeCompare(a.created_at));
+}
+
 export async function mockGetIncident(id: string): Promise<Incident> {
+  await delay(150);
+  return mustGet(load(), id);
+}
+
+function describe(field: keyof ResponseUpdate, value: string, inc: Incident): string | null {
+  switch (field) {
+    case "police_status":
+      return { DISPATCHED: "Police dispatched", ARRIVED: "Police arrived at scene", PENDING: "Police response reset" }[value] ?? null;
+    case "ambulance_status":
+      return (
+        {
+          REQUESTED: "Ambulance requested",
+          DISPATCHED: `${inc.selected_ambulance ?? "Ambulance"} dispatched`,
+          EN_ROUTE: "Ambulance en route",
+          ARRIVED: "Ambulance arrived at scene",
+        }[value] ?? null
+      );
+    case "hospital_status":
+      return (
+        {
+          NOTIFIED: `${inc.selected_hospital ?? "Hospital"} notified`,
+          ACCEPTED: `${inc.selected_hospital ?? "Hospital"} accepted patient`,
+        }[value] ?? null
+      );
+    case "traffic_status":
+      return (
+        {
+          PENDING: "Traffic intervention flagged",
+          DIVERSION_INITIATED: "Traffic diversion initiated",
+          CLEARED: "Road cleared — traffic normal",
+        }[value] ?? null
+      );
+    default:
+      return null;
+  }
+}
+
+function apply(inc: Incident, patch: ResponseUpdate, actor: string) {
+  const now = new Date().toISOString();
+  // Selections first so event text can name the unit/hospital.
+  if (patch.selected_ambulance !== undefined) inc.selected_ambulance = patch.selected_ambulance;
+  if (patch.selected_hospital !== undefined) inc.selected_hospital = patch.selected_hospital;
+  const fields = ["police_status", "ambulance_status", "hospital_status", "traffic_status"] as const;
+  let changed = false;
+  for (const f of fields) {
+    const v = patch[f];
+    if (!v || v === inc[f]) continue;
+    inc[f] = v;
+    changed = true;
+    const text = describe(f, v, inc);
+    if (text) inc.timeline!.push({ time: now, event: text, actor });
+  }
+  if (changed) {
+    inc.updated_at = now;
+    if (inc.status === "REPORTED" || inc.status === "CONFIRMED") inc.status = "RESPONDING";
+  }
+}
+
+export async function mockUpdateResponse(id: string, patch: ResponseUpdate, actor = "Control room"): Promise<Incident> {
+  await delay(250);
+  const all = load();
+  const inc = mustGet(all, id);
+  if (inc.status === "RESOLVED") throw new Error(`${id} is already resolved`);
+  apply(inc, patch, actor);
+  save(all);
+  return inc;
+}
+
+/** Keyword parse of an officer's spoken update — the real parsing is the AI pipeline's job. */
+export function parseVoiceUpdate(transcript: string): ResponseUpdate {
+  const out: ResponseUpdate = {};
+  for (const raw of transcript.toLowerCase().split(/[.;!\n]+|,\s*(?:and\s+)?|\band\b/)) {
+    const s = raw.trim();
+    if (!s) continue;
+    if (/(police|officer|unit|patrol)/.test(s)) {
+      if (/(arriv|reached|on scene|at (the )?scene|ethi)/.test(s)) out.police_status = "ARRIVED";
+      else if (/(dispatch|sent|on the way|moving|responding)/.test(s)) out.police_status = "DISPATCHED";
+    }
+    if (/ambulance/.test(s)) {
+      if (/(arriv|reached|on scene|at (the )?scene|ethi)/.test(s)) out.ambulance_status = "ARRIVED";
+      else if (/(en ?route|on the way|coming|varunnu)/.test(s)) out.ambulance_status = "EN_ROUTE";
+      else if (/(dispatch|sent)/.test(s)) out.ambulance_status = "DISPATCHED";
+      else if (/request/.test(s)) out.ambulance_status = "REQUESTED";
+    }
+    if (/hospital/.test(s)) {
+      const named = FACILITIES.find((f) => f.type === "hospital" && s.includes(f.name.toLowerCase()));
+      if (named) out.selected_hospital = named.name;
+      if (/(accept|ready|confirm)/.test(s)) out.hospital_status = "ACCEPTED";
+      else if (/(notif|inform|alert|called)/.test(s)) out.hospital_status = "NOTIFIED";
+    }
+    if (/(traffic|road|diver)/.test(s)) {
+      if (/(clear|normal|open|resum)/.test(s)) out.traffic_status = "CLEARED";
+      else if (/(divert|diversion)/.test(s)) out.traffic_status = "DIVERSION_INITIATED";
+    }
+  }
+  return out;
+}
+
+export async function mockVoiceUpdate(id: string, transcript: string): Promise<VoiceUpdateResult> {
+  await delay(600);
+  const all = load();
+  const inc = mustGet(all, id);
+  if (inc.status === "RESOLVED") throw new Error(`${id} is already resolved`);
+  const applied = parseVoiceUpdate(transcript);
+  inc.timeline!.push({ time: new Date().toISOString(), event: `Voice update: “${transcript.trim()}”`, actor: "Officer (voice)" });
+  apply(inc, applied, "Officer (voice)");
+  save(all);
+  return { applied, incident: inc };
+}
+
+export async function mockResolve(id: string): Promise<Incident> {
   await delay(300);
-  const base = load()[id];
-  if (!base) throw new Error(`Incident ${id} not found`);
-
-  const start = new Date(base.created_at).getTime();
-  const elapsed = (Date.now() - start) / 1000;
-  const inc: Incident = { ...base, timeline: [...(base.timeline ?? [])] };
-  const at = (s: number) => new Date(start + s * 1000).toISOString();
-  const step = (s: number, event: string, apply: () => void) => {
-    if (elapsed < s) return;
-    apply();
-    inc.timeline!.push({ time: at(s), event } satisfies TimelineEvent);
-    inc.updated_at = at(s);
-  };
-
-  step(8, "Police dispatched", () => {
-    inc.police_status = "DISPATCHED";
-    inc.status = "IN_PROGRESS";
-  });
-  if (inc.injury_reported) {
-    step(14, "Ambulance dispatched", () => {
-      inc.ambulance_status = "DISPATCHED";
-      inc.selected_ambulance = "Ambulance Unit 1";
-    });
-    step(20, "City Hospital notified", () => {
-      inc.hospital_status = "NOTIFIED";
-      inc.selected_hospital = "City Hospital";
-    });
-    step(26, "Ambulance en route", () => (inc.ambulance_status = "EN_ROUTE"));
-  }
-  if (inc.road_blocked) {
-    step(30, "Traffic diversion initiated", () => (inc.traffic_status = "DIVERSION_INITIATED"));
-  }
-  if (inc.injury_reported) {
-    step(44, "Ambulance arrived", () => (inc.ambulance_status = "ARRIVED"));
-  }
-  step(50, "Police arrived", () => (inc.police_status = "ARRIVED"));
-
+  const all = load();
+  const inc = mustGet(all, id);
+  const now = new Date().toISOString();
+  inc.status = "RESOLVED";
+  inc.updated_at = now;
+  inc.timeline!.push({ time: now, event: "Incident resolved", actor: "Control room" });
+  save(all);
   return inc;
 }
 
