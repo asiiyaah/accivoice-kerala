@@ -1,0 +1,256 @@
+"use client";
+
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { useCallback, useState } from "react";
+import Icon from "@/components/Icon";
+import VoiceButton from "@/components/VoiceButton";
+import LiveMap from "@/components/control/Map";
+import ResponsePanels from "@/components/control/ResponsePanels";
+import { PageHeader, Panel, PriorityTag } from "@/components/control/ui";
+import { resolveIncident, updateResponse, voiceUpdate } from "@/lib/api";
+import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
+import { useIncident, useNow } from "@/lib/hooks";
+import type { Incident, ResponseUpdate } from "@/types/incident";
+
+export default function CommandView() {
+  const { id } = useParams<{ id: string }>();
+  const { data: incident, error, updatedAt, setData } = useIncident(id);
+  const [busy, setBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [confirmResolve, setConfirmResolve] = useState(false);
+  const now = useNow(15000);
+
+  const run = useCallback(
+    async (fn: () => Promise<Incident>) => {
+      setBusy(true);
+      setActionError(null);
+      try {
+        setData(await fn());
+      } catch (e) {
+        setActionError(e instanceof Error ? e.message : "Action failed");
+      } finally {
+        setBusy(false);
+      }
+    },
+    [setData],
+  );
+
+  const act = useCallback((patch: ResponseUpdate) => run(() => updateResponse(id, patch)), [id, run]);
+
+  if (!incident) {
+    return (
+      <>
+        <PageHeader eyebrow={<Back />} title={id} updatedAt={updatedAt} error={error} />
+        <p className="px-8 py-10 text-white/50">{error ?? "Loading incident…"}</p>
+      </>
+    );
+  }
+
+  const resolved = incident.status === "RESOLVED";
+  const focus: [number, number] | null =
+    incident.latitude != null && incident.longitude != null ? [incident.latitude, incident.longitude] : null;
+  const [said, ...fixes] = incident.transcript.split(/\n*Correction from witness:\s*/);
+
+  return (
+    <>
+      <PageHeader
+        eyebrow={<Back />}
+        title={
+          <span className="flex items-center gap-3">
+            <span className="font-mono text-hazard">{incident.id}</span>
+            <PriorityTag priority={incident.priority} resolved={resolved} />
+            <span
+              className={`rounded-md px-2 py-1 text-[11px] font-bold uppercase tracking-wider ${
+                resolved ? "bg-emerald-500/15 text-emerald-300" : incident.status === "REPORTED" ? "bg-hazard/15 text-hazard" : "bg-sky-500/15 text-sky-300"
+              }`}
+            >
+              {statusLabel(incident.status)}
+            </span>
+          </span>
+        }
+        updatedAt={updatedAt}
+        error={error}
+        right={
+          !resolved &&
+          (confirmResolve ? (
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={() => setConfirmResolve(false)} className="px-3 py-2 text-sm font-semibold text-white/60">
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => run(() => resolveIncident(id)).then(() => setConfirmResolve(false))}
+                className="rounded-xl bg-go px-4 py-2.5 text-sm font-bold text-white"
+              >
+                Confirm resolve
+              </button>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={() => setConfirmResolve(true)}
+              className="inline-flex items-center gap-2 rounded-xl border border-night-line px-4 py-2.5 text-sm font-bold hover:bg-white/5"
+            >
+              <Icon name="check" className="h-4 w-4" /> Resolve incident
+            </button>
+          ))
+        }
+      />
+
+      <div className="px-8 pb-10 pt-5">
+        <p className="mb-5 text-sm text-white/55">
+          <b className="font-display text-xl text-white">{incident.location}</b>
+          <span className="mx-2">·</span>reported {clock(incident.created_at)} ({timeAgo(incident.created_at, now)})
+        </p>
+
+        {actionError && (
+          <p role="alert" className="mb-5 rounded-xl border border-signal/40 bg-signal/10 p-3 text-sm text-red-200">
+            {actionError}
+          </p>
+        )}
+
+        <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+          <div className="space-y-6">
+            <Panel title="Response coordination" bodyClassName="">
+              <ResponsePanels incident={incident} act={act} busy={busy} />
+            </Panel>
+
+            {!resolved && <OfficerVoiceUpdate id={id} onDone={setData} />}
+
+            <Panel title="Accident information" right={<span className="text-[11px] text-white/40">AI-extracted · confirmed by witness</span>}>
+              <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm md:grid-cols-4">
+                <Fact k="Vehicles" v={incident.vehicles.map(cap).join(" + ") || "Not mentioned"} />
+                <Fact k="Injury" v={incident.injury_reported ? "Reported" : "None reported"} alert={incident.injury_reported} />
+                <Fact k="Road" v={incident.road_blocked ? "Blocked" : "Not blocked"} alert={incident.road_blocked} />
+                <Fact
+                  k="Coordinates"
+                  v={focus ? `${focus[0].toFixed(4)}, ${focus[1].toFixed(4)}` : "Unknown"}
+                  mono
+                />
+              </dl>
+              {said.trim() && (
+                <figure className="mt-5 rounded-xl border border-night-line bg-night p-4">
+                  <figcaption className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/40">Witness said</figcaption>
+                  <blockquote className="mt-1.5 font-display text-lg leading-snug">&ldquo;{said.trim()}&rdquo;</blockquote>
+                  {fixes.map((f, i) => (
+                    <p key={i} className="mt-2 border-l-2 border-hazard pl-3 text-sm text-white/70">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-white/40">Correction</span>
+                      <br />
+                      {f.trim()}
+                    </p>
+                  ))}
+                </figure>
+              )}
+            </Panel>
+          </div>
+
+          <div className="space-y-6">
+            <Panel title="Location & nearby facilities" bodyClassName="h-80">
+              <LiveMap incidents={[incident]} selectedId={incident.id} focus={focus} />
+            </Panel>
+            <Panel title="Timeline">
+              <ControlTimeline incident={incident} />
+            </Panel>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
+
+function Back() {
+  return (
+    <Link href="/control/incidents" className="inline-flex items-center gap-1.5 hover:text-white">
+      <Icon name="back" className="h-3.5 w-3.5" /> Incidents
+    </Link>
+  );
+}
+
+function Fact({ k, v, alert, mono }: { k: string; v: string; alert?: boolean; mono?: boolean }) {
+  return (
+    <div>
+      <dt className="text-[11px] text-white/45">{k}</dt>
+      <dd className={`mt-0.5 font-semibold ${alert ? "text-red-300" : ""} ${mono ? "font-mono text-xs" : ""}`}>{v}</dd>
+    </div>
+  );
+}
+
+function ControlTimeline({ incident }: { incident: Incident }) {
+  const events = [...(incident.timeline ?? [])].sort((a, b) => a.time.localeCompare(b.time)).reverse();
+  if (!events.length) return <p className="text-sm text-white/40">No events yet.</p>;
+  return (
+    <ol className="space-y-0">
+      {events.map((e, i) => (
+        <li key={`${e.time}-${i}`} className="flex gap-3">
+          <div className="flex w-3 flex-col items-center">
+            <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${i === 0 ? "bg-signal ring-4 ring-signal/20" : "bg-white/20"}`} />
+            {i < events.length - 1 && <span className="w-px flex-1 bg-night-line" />}
+          </div>
+          <div className="flex-1 pb-4">
+            <div className="flex items-baseline justify-between gap-3">
+              <p className={`text-sm ${i === 0 ? "font-bold" : "text-white/75"}`}>{e.event}</p>
+              <time className="shrink-0 font-mono text-[11px] text-white/40">{clock(e.time)}</time>
+            </div>
+            {e.actor && <p className="text-[11px] text-white/35">{e.actor}</p>}
+          </div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+function OfficerVoiceUpdate({ id, onDone }: { id: string; onDone: (i: Incident) => void }) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
+  const onSpeech = useCallback((t: string) => setText(t), []);
+
+  async function submit() {
+    if (!text.trim() || busy) return;
+    setBusy(true);
+    setResult(null);
+    try {
+      const { applied, incident } = await voiceUpdate(id, text);
+      onDone(incident);
+      const parts = Object.entries(applied)
+        .filter(([k]) => k.endsWith("_status"))
+        .map(([k, v]) => `${cap(k.replace("_status", ""))} → ${statusLabel(String(v))}`);
+      setResult(parts.length ? `Applied: ${parts.join(" · ")}` : "Logged to timeline. No status change recognised.");
+      setText("");
+    } catch (e) {
+      setResult(e instanceof Error ? e.message : "Voice update failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel title="Officer voice update" right={<span className="text-[11px] text-white/40">Speak or type a field update</span>}>
+      <div className="flex items-start gap-4">
+        <VoiceButton size="md" tone="dark" lang="en-IN" onTranscript={onSpeech} label="Speak update" />
+        <div className="flex-1 space-y-2">
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            rows={2}
+            placeholder="“Two officers dispatched. Ambulance is en route. City Hospital has been notified.”"
+            className="w-full resize-none rounded-xl border border-night-line bg-night p-3 text-sm outline-none placeholder:text-white/25 focus:border-hazard"
+          />
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-xs text-white/55" aria-live="polite">{result}</p>
+            <button
+              type="button"
+              onClick={submit}
+              disabled={!text.trim() || busy}
+              className="shrink-0 rounded-xl bg-white px-4 py-2 text-sm font-bold text-night disabled:opacity-40"
+            >
+              {busy ? "Applying…" : "Apply update"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Panel>
+  );
+}

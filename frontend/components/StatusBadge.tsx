@@ -1,3 +1,5 @@
+import { statusLabel } from "@/lib/format";
+
 const TONE: Record<string, string> = {
   // waiting
   PENDING: "bg-amber-100 text-amber-800",
@@ -18,9 +20,7 @@ const TONE: Record<string, string> = {
   NOT_REQUIRED: "bg-slate-100 text-slate-500",
 };
 
-export function statusLabel(status: string) {
-  return status.replace(/_/g, " ").toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
-}
+export { statusLabel };
 
 export default function StatusBadge({ status }: { status: string }) {
   return (

@@ -83,3 +83,57 @@
     animation-iteration-count: 1 !important;
   }
 }
+
+/* ---- Map markers (Leaflet divIcons) ---- */
+.av-pin {
+  display: block;
+  border-radius: 9999px;
+  background: var(--c);
+  border: 2px solid #100e0b;
+  position: relative;
+}
+.av-pulse::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: 9999px;
+  background: var(--c);
+  animation: ring 2s cubic-bezier(0.2, 0.6, 0.35, 1) infinite;
+  z-index: -1;
+}
+.av-fac {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  background: var(--c);
+  color: #fff;
+  font: 700 10px/1 var(--font-body), system-ui, sans-serif;
+  border: 1.5px solid #100e0b;
+}
+/* Dark "night ops" look from standard OSM tiles */
+.av-dark-tiles {
+  filter: invert(1) hue-rotate(180deg) brightness(0.85) contrast(0.9) saturate(0.35) sepia(0.15);
+}
+.leaflet-container {
+  font-family: var(--font-body), system-ui, sans-serif;
+}
+.leaflet-tooltip {
+  background: #17140f;
+  color: #fff;
+  border: 1px solid #2e2a23;
+  box-shadow: none;
+  font-size: 12px;
+}
+.leaflet-tooltip-top::before {
+  border-top-color: #17140f;
+}
+.leaflet-control-attribution {
+  background: rgb(16 14 11 / 0.7) !important;
+  color: rgb(255 255 255 / 0.45) !important;
+  font-size: 9px !important;
+}
+.leaflet-control-attribution a {
+  color: rgb(255 255 255 / 0.6) !important;
+}
