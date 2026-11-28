@@ -62,15 +62,27 @@ export interface Incident {
 
   timeline?: TimelineEvent[];
 
+  reporter_name?: string | null;
+  reporter_phone?: string | null;
+  reporter_email?: string | null;
+
   created_at: string;
   updated_at: string;
 }
 
+/** Optional reporter contact details, collected after the witness confirms. */
+export interface ReporterContact {
+  reporter_name?: string | null;
+  reporter_phone?: string | null;
+  reporter_email?: string | null;
+}
+
 /** Body for POST /api/incidents — a witness-confirmed analysis (+ device location if shared). */
-export type CreateIncidentRequest = AccidentAnalysis & {
-  latitude?: number | null;
-  longitude?: number | null;
-};
+export type CreateIncidentRequest = AccidentAnalysis &
+  ReporterContact & {
+    latitude?: number | null;
+    longitude?: number | null;
+  };
 
 /** Body for PATCH /api/incidents/{id}/response — only the fields that change. */
 export type ResponseUpdate = Partial<

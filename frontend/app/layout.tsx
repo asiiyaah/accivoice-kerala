@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Anek_Malayalam, JetBrains_Mono, Manrope } from "next/font/google";
+import { AuthProvider } from "@/lib/auth";
 import { ReportProvider } from "@/lib/report-store";
 import "./globals.css";
 
@@ -22,7 +23,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html lang="en" className={`${anek.variable} ${body.variable} ${mono.variable}`}>
       <body className="min-h-dvh bg-paper font-sans text-ink antialiased">
-        <ReportProvider>{children}</ReportProvider>
+        <AuthProvider>
+          <ReportProvider>{children}</ReportProvider>
+        </AuthProvider>
       </body>
     </html>
   );

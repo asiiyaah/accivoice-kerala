@@ -10,9 +10,11 @@ export interface ReportState {
   incidentId: string | null;
   /** Device position, if the witness shared it. */
   coords: [number, number] | null;
+  /** Contact details entered after confirming (for tracking updates). */
+  contact: { name: string; phone: string; email: string } | null;
 }
 
-const EMPTY: ReportState = { transcript: "", analysis: null, incidentId: null, coords: null };
+const EMPTY: ReportState = { transcript: "", analysis: null, incidentId: null, coords: null, contact: null };
 const KEY = "accivoice.report";
 
 interface ReportContextValue {

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import Icon, { type IconName } from "@/components/Icon";
 import ReportHeader from "@/components/ReportHeader";
 import { getIncident } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { statusLabel } from "@/lib/format";
 import { useReport } from "@/lib/report-store";
 import type { Incident } from "@/types/incident";
@@ -13,6 +14,7 @@ import type { Incident } from "@/types/incident";
 export default function Submitted() {
   const router = useRouter();
   const { report, ready } = useReport();
+  const { user } = useAuth();
 
   useEffect(() => {
     if (ready && !report.incidentId) router.replace("/");
@@ -38,7 +40,7 @@ export default function Submitted() {
 
   return (
     <main className="flex flex-1 flex-col">
-      <ReportHeader step={2} />
+      <ReportHeader step={3} />
 
       <section className="mt-8 flex-1">
         <div className="grid h-16 w-16 animate-rise place-items-center rounded-2xl bg-go text-white">
@@ -95,6 +97,8 @@ export default function Submitted() {
             </span>
           </p>
         )}
+
+        <TrackingNotice incidentId={report.incidentId} email={report.contact?.email} signedIn={user?.role === "reporter" ? user.email : null} />
       </section>
 
       <div className="mt-6 space-y-2">
@@ -109,5 +113,49 @@ export default function Submitted() {
         </Link>
       </div>
     </main>
+  );
+}
+
+/** Where tracking updates go, and how to follow the report later. */
+function TrackingNotice({
+  incidentId,
+  email,
+  signedIn,
+}: {
+  incidentId: string;
+  email?: string | null;
+  signedIn: string | null;
+}) {
+  if (signedIn)
+    return (
+      <Link
+        href="/reporter"
+        className="mt-4 flex items-center justify-between rounded-xl border border-line bg-card p-4 text-sm"
+      >
+        <span>
+          Saved to <b>My Reports</b>
+          <span className="block text-xs text-ink-3">{signedIn}</span>
+        </span>
+        <Icon name="arrow" className="h-4 w-4" />
+      </Link>
+    );
+
+  const q = new URLSearchParams({ mode: "register", next: `/incidents/${incidentId}`, ...(email ? { email } : {}) });
+  return (
+    <div className="mt-4 rounded-xl border border-line bg-card p-4 text-sm">
+      {email ? (
+        <p>
+          Tracking link sent to <b>{email}</b>
+          <span className="ml-1.5 rounded bg-paper-2 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ink-3">
+            simulated
+          </span>
+        </p>
+      ) : (
+        <p>Want updates later? Create an account to keep track of your reports.</p>
+      )}
+      <Link href={`/reporter/login?${q}`} className="mt-2 inline-flex items-center gap-1 font-bold text-signal">
+        Create an account to track it <Icon name="arrow" className="h-4 w-4" />
+      </Link>
+    </div>
   );
 }

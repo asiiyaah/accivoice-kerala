@@ -6,6 +6,7 @@ import Icon from "@/components/Icon";
 import LocationChip from "@/components/LocationChip";
 import { Brand } from "@/components/ReportHeader";
 import { USE_MOCK } from "@/lib/api";
+import { useAuth } from "@/lib/auth";
 import { useReport } from "@/lib/report-store";
 
 const HOW = [
@@ -17,6 +18,7 @@ const HOW = [
 export default function Home() {
   const router = useRouter();
   const { report, reset } = useReport();
+  const { user } = useAuth();
 
   function startReport() {
     reset();
@@ -28,9 +30,20 @@ export default function Home() {
       <header className="flex items-center justify-between">
         <span className="lg:hidden"><Brand /></span>
         <span className="hidden text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3 lg:inline">Report an accident</span>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2">
-          <span className="h-1.5 w-1.5 rounded-full bg-go" />
-          {USE_MOCK ? "Demo mode" : "Live"}
+        <span className="flex items-center gap-2">
+          <span
+            title={USE_MOCK ? "Demo mode — simulated data" : "Connected to live backend"}
+            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-go" />
+            {USE_MOCK ? "Demo" : "Live"}
+          </span>
+          <Link
+            href={user?.role === "reporter" ? "/reporter" : "/reporter/login"}
+            className="rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white"
+          >
+            {user?.role === "reporter" ? "My reports" : "Sign in"}
+          </Link>
         </span>
       </header>
 

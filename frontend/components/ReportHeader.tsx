@@ -1,9 +1,9 @@
 import Link from "next/link";
 import Icon from "./Icon";
 
-const STEPS = ["Speak", "Check", "Sent"] as const;
+const STEPS = ["Speak", "Check", "Details", "Sent"] as const;
 
-/** Back link + 3-step progress used across the /report screens. */
+/** Back link + 4-step progress used across the /report screens. */
 export default function ReportHeader({
   back,
   step,
@@ -11,7 +11,7 @@ export default function ReportHeader({
   right,
 }: {
   back?: { href: string; label?: string };
-  step?: 0 | 1 | 2;
+  step?: 0 | 1 | 2 | 3;
   tone?: "light" | "dark";
   right?: React.ReactNode;
 }) {
@@ -34,7 +34,7 @@ export default function ReportHeader({
         {right}
       </div>
       {step !== undefined && (
-        <ol className="grid grid-cols-3 gap-1.5" aria-label={`Step ${step + 1} of 3`}>
+        <ol className="grid grid-cols-4 gap-1.5" aria-label={`Step ${step + 1} of 4`}>
           {STEPS.map((s, i) => (
             <li key={s} className="space-y-1.5">
               <div

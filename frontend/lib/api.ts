@@ -183,6 +183,12 @@ export async function analyze(transcript: string): Promise<AccidentAnalysis> {
 }
 
 export async function createIncident(body: CreateIncidentRequest): Promise<Incident> {
+  const created = await createIncidentRaw(body);
+  rememberReport(created.id, body.reporter_email);
+  return created;
+}
+
+async function createIncidentRaw(body: CreateIncidentRequest): Promise<Incident> {
   if (USE_MOCK) return mockCreateIncident(body);
   if (!body.location) throw new Error("Please say where the accident happened before sending.");
   // Backend requires coordinates: witness's device first, then the known place,
@@ -193,6 +199,8 @@ export async function createIncident(body: CreateIncidentRequest): Promise<Incid
       : (coordsFor(body.location) ?? KOCHI_CENTER);
   const b = await request<BackendIncident>("/api/incidents", {
     method: "POST",
+    // Reporter contact fields are not sent: the backend schema rejects unknown
+    // fields until it adds them (see API spec for Member 3).
     body: JSON.stringify({
       transcript: body.transcript,
       location: body.location,
@@ -205,6 +213,30 @@ export async function createIncident(body: CreateIncidentRequest): Promise<Incid
     }),
   });
   return normalizeIncident(b);
+}
+
+// The backend doesn't store reporter contact details yet, so remember which
+// incidents were reported from this browser (and under which email).
+const MY_REPORTS_KEY = "accivoice.myReports.v1";
+
+function rememberReport(id: string, email?: string | null) {
+  try {
+    const list: { id: string; email: string | null }[] = JSON.parse(localStorage.getItem(MY_REPORTS_KEY) ?? "[]");
+    list.unshift({ id, email: email?.trim().toLowerCase() || null });
+    localStorage.setItem(MY_REPORTS_KEY, JSON.stringify(list.slice(0, 50)));
+  } catch {
+    /* storage full or blocked — tracking link still works */
+  }
+}
+
+/** Reports filed under this email (mock: stored on the incident; live: this browser). */
+export async function myReports(email: string): Promise<Incident[]> {
+  const e = email.trim().toLowerCase();
+  if (USE_MOCK) return (await mockListIncidents()).filter((i) => i.reporter_email === e);
+  const ids: { id: string; email: string | null }[] = JSON.parse(localStorage.getItem(MY_REPORTS_KEY) ?? "[]");
+  const mine = [...new Set(ids.filter((x) => x.email === e).map((x) => x.id))];
+  const results = await Promise.allSettled(mine.map((id) => getIncident(id)));
+  return results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
 }
 
 export async function getIncident(id: string): Promise<Incident> {

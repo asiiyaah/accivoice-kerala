@@ -6,7 +6,7 @@ import AccidentSummary from "@/components/AccidentSummary";
 import Icon from "@/components/Icon";
 import ReportHeader from "@/components/ReportHeader";
 import VoiceButton from "@/components/VoiceButton";
-import { analyze, createIncident, withCorrection } from "@/lib/api";
+import { analyze, withCorrection } from "@/lib/api";
 import { useReport } from "@/lib/report-store";
 
 export default function Review() {
@@ -14,7 +14,7 @@ export default function Review() {
   const { report, ready, update } = useReport();
   const [correcting, setCorrecting] = useState(false);
   const [correction, setCorrection] = useState("");
-  const [busy, setBusy] = useState<null | "correct" | "submit">(null);
+  const [busy, setBusy] = useState<null | "correct">(null);
   const [error, setError] = useState<string | null>(null);
   const [updated, setUpdated] = useState(false);
   const correctionRef = useRef<HTMLTextAreaElement>(null);
@@ -50,23 +50,10 @@ export default function Review() {
     }
   }
 
-  async function confirm() {
-    if (busy || !analysis) return;
-    setBusy("submit");
-    setError(null);
-    try {
-      const incident = await createIncident({
-        ...analysis,
-        transcript: report.transcript,
-        latitude: report.coords?.[0] ?? null,
-        longitude: report.coords?.[1] ?? null,
-      });
-      update({ incidentId: incident.id });
-      router.push("/report/submitted");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Couldn't send the report");
-      setBusy(null);
-    }
+  // Confirming moves on to the contact step; the incident is created there.
+  function confirm() {
+    if (busy || !analysis?.location) return;
+    router.push("/report/details");
   }
 
   const missingLocation = !analysis.location;
@@ -82,7 +69,7 @@ export default function Review() {
             Here&apos;s what I understood.
           </h1>
           <p className="mt-1.5 text-ink-2">
-            {updated ? "Updated with your correction. Look right now?" : "Is this right? Nothing is sent until you confirm."}
+            {updated ? "Updated with your correction. Look right now?" : "Is this right? Nothing is sent until you confirm and submit."}
           </p>
         </div>
 
@@ -178,13 +165,7 @@ export default function Review() {
             disabled={busy !== null || missingLocation}
             className="flex items-center justify-center gap-2 rounded-2xl bg-go py-[18px] text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.2)] transition active:translate-y-px disabled:bg-line disabled:text-ink-3 disabled:shadow-none"
           >
-            {busy === "submit" ? (
-              "Sending…"
-            ) : (
-              <>
-                <Icon name="check" className="h-5 w-5" strokeWidth={2.6} /> Confirm &amp; send
-              </>
-            )}
+            <Icon name="check" className="h-5 w-5" strokeWidth={2.6} /> Looks right
           </button>
         </div>
       )}
