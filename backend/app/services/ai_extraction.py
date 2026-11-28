@@ -241,4 +241,4 @@ def extract_accident_information(transcript: str) -> dict[str, object]:
 
 def is_critical_report(transcript: str) -> bool:
     """Recognize only explicit immediate danger language for CRITICAL priority."""
-    return _matches(transcript, CRITICAL_PATTERNS)
+    return _matches(normalize_for_extraction(transcript), CRITICAL_PATTERNS)
