@@ -1,9 +1,11 @@
 "use client";
 
+import { useT } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 
 /** Unmissable warning when the device loses connection. */
 export default function OfflineBanner() {
+  const { t } = useT();
   const [online, setOnline] = useState(true);
   useEffect(() => {
     const sync = () => setOnline(navigator.onLine);
@@ -18,7 +20,7 @@ export default function OfflineBanner() {
   if (online) return null;
   return (
     <div role="alert" className="sticky top-0 z-50 flex items-center justify-center gap-2 bg-hazard px-4 py-2.5 text-center text-sm font-bold text-ink">
-      You&apos;re offline — your report can&apos;t be sent yet. If someone is in danger, call 112.
+      {t("common.offline")}
     </div>
   );
 }

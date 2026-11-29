@@ -4,6 +4,7 @@ import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AuthForm from "@/components/AuthForm";
 import ReportHeader from "@/components/ReportHeader";
+import { useT } from "@/lib/i18n";
 import { useAuth } from "@/lib/auth";
 
 export default function ReporterLoginPage() {
@@ -19,6 +20,7 @@ const safeNext = (n: string | null) => (n && n.startsWith("/") && !n.startsWith(
 
 function ReporterLogin() {
   const router = useRouter();
+  const { t } = useT();
   const params = useSearchParams();
   const { user, ready } = useAuth("reporter");
   const next = safeNext(params.get("next"));
@@ -29,11 +31,11 @@ function ReporterLogin() {
 
   return (
     <main className="flex flex-1 flex-col">
-      <ReportHeader back={{ href: "/", label: "Home" }} />
+      <ReportHeader back={{ href: "/", label: t("common.home") }} />
       <section className="mt-8 animate-rise">
-        <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight">Track your reports.</h1>
+        <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight">{t("auth.trackTitle")}</h1>
         <p className="mt-1.5 text-ink-2">
-          Log in or create an account to see live updates on every accident you&apos;ve reported.
+          {t("auth.trackSub")}
         </p>
         <div className="mt-6 rounded-3xl border border-line bg-card p-5">
           <AuthForm
@@ -44,7 +46,7 @@ function ReporterLogin() {
           />
         </div>
         <p className="mt-4 text-center text-xs text-ink-3">
-          You never need an account to <b>report</b> an accident.
+          {t("auth.noAccountNeeded")}
         </p>
       </section>
     </main>

@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AuthForm from "@/components/AuthForm";
 import ReportHeader from "@/components/ReportHeader";
+import { useT } from "@/lib/i18n";
 import { ROLE_HOME, type Role } from "@/lib/auth";
 
 /** Same-site return path the role may open; otherwise the role's home. */
@@ -25,15 +26,16 @@ export default function LoginPage() {
 /** Shared sign-in (the backend's emails link here). Each role lands in its own area. */
 function Login() {
   const router = useRouter();
+  const { t } = useT();
   const params = useSearchParams();
   const next = params.get("next");
 
   return (
     <main className="flex flex-1 flex-col">
-      <ReportHeader back={{ href: "/", label: "Home" }} />
+      <ReportHeader back={{ href: "/", label: t("common.home") }} />
       <section className="mt-8 animate-rise">
-        <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight">Sign in</h1>
-        <p className="mt-1.5 text-ink-2">Reporters, police, hospital staff and admins all sign in here.</p>
+        <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight">{t("auth.signInTitle")}</h1>
+        <p className="mt-1.5 text-ink-2">{t("auth.signInSub")}</p>
         <div className="mt-6 rounded-3xl border border-line bg-card p-5">
           <AuthForm
             initialEmail={params.get("email") ?? ""}
@@ -41,7 +43,7 @@ function Login() {
           />
         </div>
         <p className="mt-4 text-center text-xs text-ink-3">
-          You never need an account to <b>report</b> an accident.
+          {t("auth.noAccountNeeded")}
         </p>
       </section>
     </main>

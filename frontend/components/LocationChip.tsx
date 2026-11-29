@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { nearestPlace } from "@/lib/geo";
 import { useReport } from "@/lib/report-store";
@@ -9,6 +10,7 @@ type State = "idle" | "locating" | "denied" | "unavailable";
 
 /** Shows where the witness is; asks for location only when tapped (or if already allowed). */
 export default function LocationChip() {
+  const { t } = useT();
   const { report, ready, update } = useReport();
   const [state, setState] = useState<State>("idle");
 
@@ -33,7 +35,7 @@ export default function LocationChip() {
 
   const place = report.coords ? nearestPlace(report.coords) : null;
   // Only name a place when it's actually close; otherwise show it's detected.
-  const label = place ? (place.distance < 3 ? `Near ${place.name}` : "Location detected") : null;
+  const label = place ? (place.distance < 3 ? t("loc.near", { place: place.name }) : t("loc.detected")) : null;
 
   if (label)
     return (
@@ -43,7 +45,7 @@ export default function LocationChip() {
           <span className="relative h-2 w-2 rounded-full bg-go" />
         </span>
         <span className="font-semibold">{label}</span>
-        <span className="text-ink-3">· shared with report</span>
+        <span className="text-ink-3">{t("loc.shared")}</span>
       </p>
     );
 
@@ -56,12 +58,12 @@ export default function LocationChip() {
     >
       <Icon name="pin" className="h-4 w-4" />
       {state === "locating"
-        ? "Finding your location…"
+        ? t("loc.finding")
         : state === "denied"
-          ? "Location blocked — just say where you are"
+          ? t("loc.denied")
           : state === "unavailable"
-            ? "Location unavailable — say where you are"
-            : "Share my location"}
+            ? t("loc.unavailable")
+            : t("loc.share")}
     </button>
   );
 }

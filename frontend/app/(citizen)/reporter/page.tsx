@@ -7,10 +7,11 @@ import Icon, { type IconName } from "@/components/Icon";
 import ReportHeader from "@/components/ReportHeader";
 import { myReports } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { cap, statusLabel, timeAgo } from "@/lib/format";
+import { type StringKey, useT } from "@/lib/i18n";
 import type { Incident } from "@/types/incident";
 
 export default function MyReports() {
+  const { t } = useT();
   const router = useRouter();
   const { user, ready, logout } = useAuth("reporter");
   const [reports, setReports] = useState<Incident[] | null>(null);
@@ -43,7 +44,7 @@ export default function MyReports() {
   return (
     <main className="flex flex-1 flex-col">
       <ReportHeader
-        back={{ href: "/", label: "Home" }}
+        back={{ href: "/", label: t("common.home") }}
         right={
           <button
             type="button"
@@ -53,14 +54,14 @@ export default function MyReports() {
             }}
             className="text-sm font-semibold text-ink-2 hover:text-ink"
           >
-            Log out
+            {t("mine.logout")}
           </button>
         }
       />
 
       <section className="mt-6 flex-1">
-        <p className="text-sm text-ink-3">Signed in as {user.email}</p>
-        <h1 className="mt-1 font-display text-[34px] font-bold leading-[1.05] tracking-tight">My reports</h1>
+        <p className="text-sm text-ink-3">{t("mine.signedInAs", { email: user.email })}</p>
+        <h1 className="mt-1 font-display text-[34px] font-bold leading-[1.05] tracking-tight">{t("mine.title")}</h1>
 
         {error && <p className="mt-4 rounded-xl bg-signal-soft p-3 text-sm text-signal-deep">{error}</p>}
 
@@ -72,18 +73,18 @@ export default function MyReports() {
           </div>
         ) : reports.length === 0 ? (
           <div className="mt-6 rounded-2xl border border-dashed border-line p-6 text-center">
-            <p className="font-bold">No reports yet</p>
+            <p className="font-bold">{t("mine.none")}</p>
             <p className="mt-1 text-sm text-ink-3">
-              Reports you submit with <b>{user.email}</b> will appear here.
+              {t("mine.noneHint", { email: user.email })}
             </p>
             <Link href="/report" className="mt-4 inline-flex items-center gap-2 rounded-xl bg-signal px-4 py-2.5 text-sm font-bold text-white">
-              <Icon name="mic" className="h-4 w-4" /> Report an accident
+              <Icon name="mic" className="h-4 w-4" /> {t("mine.report")}
             </Link>
           </div>
         ) : (
           <>
-            {active.length > 0 && <Group title="Active" items={active} />}
-            {past.length > 0 && <Group title="Resolved" items={past} />}
+            {active.length > 0 && <Group title={t("mine.active")} items={active} />}
+            {past.length > 0 && <Group title={t("mine.resolved")} items={past} />}
           </>
         )}
       </section>
@@ -106,13 +107,14 @@ function Group({ title, items }: { title: string; items: Incident[] }) {
   );
 }
 
-const SERVICES: { key: keyof Incident; icon: IconName; label: string }[] = [
-  { key: "police_status", icon: "police", label: "Police" },
-  { key: "hospital_status", icon: "hospital", label: "Hospital" },
-  { key: "ambulance_status", icon: "ambulance", label: "Ambulance" },
+const SERVICES: { key: keyof Incident; icon: IconName; label: StringKey }[] = [
+  { key: "police_status", icon: "police", label: "svc.police" },
+  { key: "hospital_status", icon: "hospital", label: "svc.hospital" },
+  { key: "ambulance_status", icon: "ambulance", label: "svc.ambulance" },
 ];
 
 function ReportCard({ incident: i }: { incident: Incident }) {
+  const { t, status, vehicle, ago } = useT();
   const resolved = i.status === "RESOLVED";
   return (
     <Link
@@ -124,7 +126,7 @@ function ReportCard({ incident: i }: { incident: Incident }) {
           <p className="font-mono text-sm font-bold text-signal">{i.id}</p>
           <p className="mt-0.5 font-display text-xl font-bold leading-tight">{i.location}</p>
           <p className="text-xs text-ink-3">
-            {[i.vehicles.map(cap).join(" + "), timeAgo(i.created_at)].filter(Boolean).join(" · ")}
+            {[i.vehicles.map(vehicle).join(" + "), ago(i.created_at)].filter(Boolean).join(" · ")}
           </p>
         </div>
         <span
@@ -132,7 +134,7 @@ function ReportCard({ incident: i }: { incident: Incident }) {
             resolved ? "bg-go-soft text-go" : i.status === "REPORTED" ? "bg-hazard-soft text-ink" : "bg-move-soft text-move"
           }`}
         >
-          {statusLabel(i.status)}
+          {status(i.status)}
         </span>
       </div>
       <ul className="mt-3 grid grid-cols-3 divide-x divide-line border-t border-line">
@@ -142,17 +144,17 @@ function ReportCard({ incident: i }: { incident: Incident }) {
           return (
             <li key={s.label} className="px-3 py-2.5">
               <p className="flex items-center gap-1 text-[11px] text-ink-3">
-                <Icon name={s.icon} className="h-3 w-3" /> {s.label}
+                <Icon name={s.icon} className="h-3 w-3" /> {t(s.label)}
               </p>
               <p className={`truncate text-xs font-bold ${done ? "text-go" : v === "NOT_REQUIRED" || v === "PENDING" ? "text-ink-3" : "text-move"}`}>
-                {v === "NOT_REQUIRED" || v === "PENDING" ? "Waiting" : statusLabel(v)}
+                {v === "NOT_REQUIRED" || v === "PENDING" ? t("st.WAITING") : status(v)}
               </p>
             </li>
           );
         })}
       </ul>
       <p className="flex items-center justify-between border-t border-line px-4 py-2.5 text-xs font-bold">
-        View live tracking <Icon name="arrow" className="h-4 w-4" />
+        {t("mine.viewLive")} <Icon name="arrow" className="h-4 w-4" />
       </p>
     </Link>
   );

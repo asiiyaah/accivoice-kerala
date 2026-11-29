@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useT } from "@/lib/i18n";
 import { useState } from "react";
 import { DEMO_PASSWORD, MIN_PASSWORD, USE_MOCK_AUTH, isEmail, type Role, type User, useAuth } from "@/lib/auth";
 
@@ -28,6 +29,7 @@ export default function AuthForm({
   onDone: (user: User) => void;
 }) {
   const { login, register } = useAuth(role ?? "reporter");
+  const { t } = useT(); // Malayalam only inside the witness area
   const canRegister = role === "reporter" || role === undefined;
   const [mode, setMode] = useState<Mode>(canRegister ? initialMode : "login");
   const [name, setName] = useState("");
@@ -40,10 +42,10 @@ export default function AuthForm({
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     if (busy) return;
-    if (!isEmail(email)) return setError("Enter a valid email address.");
-    if (!password) return setError("Enter your password.");
+    if (!isEmail(email)) return setError(t("auth.errEmail"));
+    if (!password) return setError(t("auth.errPassword"));
     if (mode === "register" && password.length < MIN_PASSWORD)
-      return setError(`Password must be at least ${MIN_PASSWORD} characters.`);
+      return setError(t("auth.errShort", { n: MIN_PASSWORD }));
     setBusy(true);
     setError(null);
     try {
@@ -78,7 +80,7 @@ export default function AuthForm({
               }}
               className={`rounded-lg py-2 transition ${mode === m ? (dark ? "bg-white text-night" : "bg-card shadow-sm") : dark ? "text-white/50" : "text-ink-3"}`}
             >
-              {m === "login" ? "Log in" : "Create account"}
+              {m === "login" ? t("auth.login") : t("auth.register")}
             </button>
           ))}
         </div>
@@ -87,12 +89,12 @@ export default function AuthForm({
       <form onSubmit={submit} className="space-y-4" noValidate>
         {mode === "register" && (
           <div>
-            <label className={label} htmlFor="auth-name">Name</label>
+            <label className={label} htmlFor="auth-name">{t("auth.name")}</label>
             <input id="auth-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className={input} />
           </div>
         )}
         <div>
-          <label className={label} htmlFor="auth-email">Email</label>
+          <label className={label} htmlFor="auth-email">{t("auth.email")}</label>
           <input
             id="auth-email"
             type="email"
@@ -104,7 +106,7 @@ export default function AuthForm({
           />
         </div>
         <div>
-          <label className={label} htmlFor="auth-password">Password</label>
+          <label className={label} htmlFor="auth-password">{t("auth.password")}</label>
           <input
             id="auth-password"
             type="password"
@@ -113,13 +115,13 @@ export default function AuthForm({
             onChange={(e) => setPassword(e.target.value)}
             className={input}
           />
-          {mode === "register" && <p className={`mt-1 text-xs ${dark ? "text-white/40" : "text-ink-3"}`}>At least {MIN_PASSWORD} characters.</p>}
+          {mode === "register" && <p className={`mt-1 text-xs ${dark ? "text-white/40" : "text-ink-3"}`}>{t("auth.minChars", { n: MIN_PASSWORD })}</p>}
           {mode === "login" && (
             <Link
               href={`/forgot-password${email ? `?email=${encodeURIComponent(email)}` : ""}`}
               className={`mt-1.5 inline-block text-xs font-semibold underline-offset-2 hover:underline ${dark ? "text-white/55" : "text-ink-2"}`}
             >
-              Forgot password?
+              {t("auth.forgot")}
             </Link>
           )}
         </div>
@@ -137,7 +139,7 @@ export default function AuthForm({
             dark ? "bg-white text-night" : "bg-ink text-white"
           }`}
         >
-          {busy ? "Please wait…" : mode === "register" ? "Create account" : "Log in"}
+          {busy ? t("auth.wait") : mode === "register" ? t("auth.register") : t("auth.login")}
         </button>
       </form>
 
@@ -157,7 +159,7 @@ export default function AuthForm({
         </button>
       )}
       <p className={`mt-3 text-center text-[11px] ${dark ? "text-white/35" : "text-ink-3"}`}>
-        {USE_MOCK_AUTH ? "Demo mode — simulated sign-in. Don't use a real password." : "Secure sign-in to the AcciVoice server."}
+        {USE_MOCK_AUTH ? t("auth.demoNote") : t("auth.liveNote")}
       </p>
     </div>
   );

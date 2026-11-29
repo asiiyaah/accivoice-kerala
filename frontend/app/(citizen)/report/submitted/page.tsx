@@ -7,12 +7,13 @@ import Icon, { type IconName } from "@/components/Icon";
 import ReportHeader from "@/components/ReportHeader";
 import { USE_MOCK, getIncident } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
-import { statusLabel } from "@/lib/format";
+import { useT } from "@/lib/i18n";
 import { useReport } from "@/lib/report-store";
 import type { Incident } from "@/types/incident";
 
 export default function Submitted() {
   const router = useRouter();
+  const { t, status } = useT();
   const { report, ready } = useReport();
   const { user } = useAuth("reporter");
   const linkedAccount = Boolean(
@@ -34,10 +35,10 @@ export default function Submitted() {
 
   const rows: { icon: IconName; t: string; s: string }[] = incident
     ? [
-        { icon: "police", t: "Police", s: incident.police_status },
-        { icon: "ambulance", t: "Ambulance", s: incident.ambulance_status },
-        { icon: "hospital", t: incident.hospital?.name ?? incident.selected_hospital ?? "Hospital", s: incident.hospital_status },
-        { icon: "traffic", t: "Traffic", s: incident.traffic_status },
+        { icon: "police", t: t("svc.police"), s: incident.police_status },
+        { icon: "ambulance", t: t("svc.ambulance"), s: incident.ambulance_status },
+        { icon: "hospital", t: incident.hospital?.name ?? incident.selected_hospital ?? t("svc.hospital"), s: incident.hospital_status },
+        { icon: "traffic", t: t("svc.traffic"), s: incident.traffic_status },
       ].filter((r) => r.s !== "NOT_REQUIRED" || r.icon === "hospital" && incident.injury_reported) as { icon: IconName; t: string; s: string }[]
     : [];
 
@@ -52,14 +53,14 @@ export default function Submitted() {
           </svg>
         </div>
         <h1 className="mt-5 font-display text-[34px] font-bold leading-[1.05] tracking-tight">
-          Report sent.
+          {t("sent.title")}
           <br />
-          <span className="text-ink-2">Help is being coordinated.</span>
+          <span className="text-ink-2">{t("sent.sub")}</span>
         </h1>
 
         <article className="mt-6 overflow-hidden rounded-2xl bg-ink text-white">
           <div className="px-5 pb-4 pt-5">
-            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">Incident ID</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-white/45">{t("sent.id")}</p>
             <p className="mt-1 font-mono text-[40px] font-bold leading-none tracking-wide text-hazard">
               {report.incidentId}
             </p>
@@ -71,8 +72,8 @@ export default function Submitted() {
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-go text-white">
                 <Icon name="check" className="h-4 w-4" strokeWidth={2.6} />
               </span>
-              <span className="flex-1">Incident registered</span>
-              <span className="text-xs font-bold text-emerald-300">Done</span>
+              <span className="flex-1">{t("sent.registered")}</span>
+              <span className="text-xs font-bold text-emerald-300">{t("sent.done")}</span>
             </li>
             {rows.map((x, i) => (
               <li key={x.t} className="flex animate-rise items-center gap-3 text-sm" style={{ animationDelay: `${0.2 + i * 0.1}s` }}>
@@ -81,14 +82,14 @@ export default function Submitted() {
                 </span>
                 <span className="flex-1">{x.t}</span>
                 <span className="text-xs font-bold text-hazard">
-                  {x.s === "PENDING" || x.s === "NOT_REQUIRED" ? "Waiting" : statusLabel(x.s)}
+                  {x.s === "PENDING" || x.s === "NOT_REQUIRED" ? t("st.WAITING") : status(x.s)}
                 </span>
               </li>
             ))}
-            {!incident && <li className="text-xs text-white/40">Checking response status…</li>}
+            {!incident && <li className="text-xs text-white/40">{t("sent.checking")}</li>}
           </ul>
           <p className="border-t border-white/10 px-5 py-3 text-[11px] text-white/40">
-            Prototype — responses are simulated. No real emergency service is contacted.
+            {t("common.prototype")}
           </p>
         </article>
 
@@ -96,7 +97,7 @@ export default function Submitted() {
           <p className="mt-4 flex gap-2.5 rounded-xl border border-hazard bg-hazard-soft p-3.5 text-sm">
             <Icon name="injury" className="h-5 w-5 shrink-0" />
             <span>
-              <b>Stay safe.</b> Don&apos;t move injured people unless they&apos;re in immediate danger.
+              <b>{t("sent.staySafeA")}</b> {t("sent.staySafeB")}
             </span>
           </p>
         )}
@@ -109,10 +110,10 @@ export default function Submitted() {
           href={`/incidents/${report.incidentId}`}
           className="flex items-center justify-center gap-2 rounded-2xl bg-signal py-5 text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.2)]"
         >
-          {linkedAccount ? "Track the response" : "View report summary"} <Icon name="arrow" className="h-5 w-5" />
+          {linkedAccount ? t("sent.track") : t("sent.viewSummary")} <Icon name="arrow" className="h-5 w-5" />
         </Link>
         <Link href="/" className="block py-2.5 text-center text-sm font-semibold text-ink-2">
-          Back to home
+          {t("sent.backHome")}
         </Link>
       </div>
     </main>
@@ -130,12 +131,13 @@ function TrackingNotice({
   /** Signed-in reporter's email, if any. */
   account: string | null;
 }) {
+  const { t } = useT();
   // Reports filed while signed in with the same email are linked automatically.
   if (account && email && account === email.toLowerCase())
     return (
       <Link href="/reporter" className="mt-4 flex items-center justify-between rounded-xl border border-line bg-card p-4 text-sm">
         <span>
-          Saved to <b>My Reports</b>
+          <b>{t("sent.savedToMine")}</b>
           <span className="block text-xs text-ink-3">{account}</span>
         </span>
         <Icon name="arrow" className="h-4 w-4" />
@@ -146,10 +148,10 @@ function TrackingNotice({
     <div className="mt-4 rounded-xl border border-line bg-card p-4 text-sm">
       {email && (
         <p>
-          Tracking link sent to <b>{email}</b>
+          {t("sent.linkSent", { email })}
           {USE_MOCK && (
             <span className="ml-1.5 rounded bg-paper-2 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ink-3">
-              simulated
+              {t("sent.simulated")}
             </span>
           )}
         </p>
@@ -159,12 +161,11 @@ function TrackingNotice({
           href={`/reporter/login?${new URLSearchParams({ mode: "register", next: `/incidents/${incidentId}`, ...(email ? { email } : {}) })}`}
           className="mt-2 inline-flex items-center gap-1 font-bold text-signal"
         >
-          Create an account to track it <Icon name="arrow" className="h-4 w-4" />
+          {t("sent.createToTrack")} <Icon name="arrow" className="h-4 w-4" />
         </Link>
       ) : (
         <p className="mt-1 text-ink-2">
-          Use the secure tracking link in that email to follow live response updates without an account. It shows operational
-          status and a safe timeline only. Creating an account later is optional; the separate account setup link can claim this report.
+          {t("sent.guestEmail")}
         </p>
       )}
     </div>

@@ -1,4 +1,7 @@
+"use client";
+
 import type { AccidentAnalysis, Priority } from "@/types/incident";
+import { type StringKey, useT } from "@/lib/i18n";
 import Icon from "./Icon";
 
 const PRIORITY: Record<Priority, { cls: string; label: string }> = {
@@ -17,8 +20,10 @@ type Data = Pick<AccidentAnalysis, "location" | "vehicles" | "injury_reported" |
  * The accident as an incident "ticket" — large, scannable facts.
  * Missing facts are flagged rather than guessed.
  */
-export default function AccidentSummary({ data, title = "Incident draft" }: { data: Data; title?: string }) {
+export default function AccidentSummary({ data, title }: { data: Data; title?: string }) {
+  const { t, vehicle } = useT();
   const p = PRIORITY[data.priority] ?? PRIORITY.MEDIUM;
+  const heading = title ?? t("sum.draft");
   const missing = new Set<string>(data.missing_fields ?? []);
   const unclear = new Set<string>(data.uncertain_fields ?? []);
   const state = (f: string): FactState => (unclear.has(f) ? "unclear" : missing.has(f) ? "missing" : "known");
@@ -28,20 +33,20 @@ export default function AccidentSummary({ data, title = "Incident draft" }: { da
       <div className="hazard h-2" aria-hidden />
 
       <header className="flex items-center justify-between px-5 pt-4">
-        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3">{title}</p>
+        <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3">{heading}</p>
         <p className={`rounded-md px-2 py-1 text-[11px] font-bold uppercase tracking-[0.12em] ${p.cls}`}>
-          {p.label} priority
+          {t(`prio.${data.priority in PRIORITY ? data.priority : "MEDIUM"}` as StringKey)}
         </p>
       </header>
 
       <div className="px-5 pb-5 pt-3">
         <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-3">
-          <Icon name="pin" className="h-3.5 w-3.5" /> Location
+          <Icon name="pin" className="h-3.5 w-3.5" /> {t("sum.location")}
         </p>
         {data.location ? (
           <p className="mt-1 font-display text-[28px] font-bold leading-tight tracking-tight">{data.location}</p>
         ) : (
-          <p className="mt-1 font-display text-2xl font-bold leading-tight text-signal">Not understood yet</p>
+          <p className="mt-1 font-display text-2xl font-bold leading-tight text-signal">{t("sum.notUnderstood")}</p>
         )}
       </div>
 
@@ -50,33 +55,33 @@ export default function AccidentSummary({ data, title = "Incident draft" }: { da
       <div className="space-y-4 px-5 py-5">
         <div>
           <p className="flex items-center gap-1.5 text-xs font-semibold text-ink-3">
-            <Icon name="car" className="h-3.5 w-3.5" /> Vehicles
+            <Icon name="car" className="h-3.5 w-3.5" /> {t("sum.vehicles")}
           </p>
           {data.vehicles.length ? (
             <ul className="mt-2 flex flex-wrap gap-1.5">
               {data.vehicles.map((v) => (
                 <li key={v} className="rounded-lg border border-ink/15 bg-paper px-3 py-1.5 text-sm font-bold">
-                  {cap(v)}
+                  {vehicle(v)}
                 </li>
               ))}
             </ul>
           ) : (
-            <p className="mt-1 text-sm font-semibold text-ink-3">{state("vehicles") === "unclear" ? "Unclear" : "Not mentioned"}</p>
+            <p className="mt-1 text-sm font-semibold text-ink-3">{state("vehicles") === "unclear" ? t("sum.unclear") : t("sum.notMentioned")}</p>
           )}
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
           <Fact
             icon="injury"
-            label="Injury"
-            value={data.injury_reported ? "Reported" : "None reported"}
+            label={t("sum.injury")}
+            value={data.injury_reported ? t("sum.injuryYes") : t("sum.injuryNo")}
             alert={data.injury_reported}
             state={state("injury_reported")}
           />
           <Fact
             icon="block"
-            label="Road"
-            value={data.road_blocked ? "Blocked" : "Not blocked"}
+            label={t("sum.road")}
+            value={data.road_blocked ? t("sum.roadYes") : t("sum.roadNo")}
             alert={data.road_blocked}
             state={state("road_blocked")}
           />
@@ -101,6 +106,7 @@ function Fact({
   alert: boolean;
   state?: FactState;
 }) {
+  const { t } = useT();
   // Not mentioned / unclear are shown as such — never as a confident "no".
   if (state !== "known")
     return (
@@ -108,7 +114,7 @@ function Fact({
         <p className="flex items-center gap-1.5 text-xs font-semibold opacity-80">
           <Icon name={icon} className="h-3.5 w-3.5" /> {label}
         </p>
-        <p className="mt-1 text-base font-bold">{state === "unclear" ? "Unclear" : "Not mentioned"}</p>
+        <p className="mt-1 text-base font-bold">{state === "unclear" ? t("sum.unclear") : t("sum.notMentioned")}</p>
       </div>
     );
   return (

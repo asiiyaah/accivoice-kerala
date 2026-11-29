@@ -1,7 +1,7 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: var(--font-body), system-ui, sans-serif;
+  --font-sans: var(--font-body), var(--font-anek), system-ui, sans-serif;
   --font-display: var(--font-anek), var(--font-body), system-ui, sans-serif;
   --font-mono: var(--font-jetbrains), ui-monospace, monospace;
 
@@ -136,4 +136,9 @@
 }
 .leaflet-control-attribution a {
   color: rgb(255 255 255 / 0.6) !important;
+}
+
+/* Malayalam: wide letter-spacing (used for small English caps) splits conjuncts. */
+html[lang="ml"] body * {
+  letter-spacing: normal !important;
 }
