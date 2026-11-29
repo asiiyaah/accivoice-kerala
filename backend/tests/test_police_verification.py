@@ -1,0 +1,107 @@
+"""Police-first flow: police verify every report; only injury reports pre-alert a hospital."""
+
+from test_incidents import client, main_module, police_call, tracking_token_from_mock_email  # noqa: F401
+
+from test_hospital_admin import create_hospital, create_hospital_user
+
+KAKKANAD = {"location": "Kakkanad Junction", "latitude": 10.0123, "longitude": 76.3567}
+
+
+def report(client, injury: bool, email="witness@example.com"):
+    response = client.post("/api/incidents", json={
+        "name": "Witness", "phone": "+15555550123", "email": email,
+        "transcript": "Two cars collided", "vehicles": ["car"], "priority": "HIGH" if injury else "MEDIUM",
+        "injury_reported": injury, **KAKKANAD,
+    })
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def test_report_without_injury_goes_to_police_only(client):
+    hospital = create_hospital(client)
+    _, hospital_headers = create_hospital_user(client, hospital["id"])
+    body = report(client, injury=False)
+    assert body["hospital"] is None
+    assert body["hospital_status"] == "NOT_REQUIRED"
+    assert body["verification_status"] == "PENDING"
+    seen = police_call(client, "GET", f"/api/incidents/{body['incident_id']}").json()
+    assert seen["verification_status"] == "PENDING" and seen["hospital_status"] == "NOT_REQUIRED"
+    assert client.get(f"/api/hospital/incidents/{body['incident_id']}", headers=hospital_headers).status_code == 404
+    assert client.get("/api/hospital/incidents", headers=hospital_headers).json() == []
+
+
+def test_injury_report_pre_alerts_hospital_while_unverified(client):
+    hospital = create_hospital(client)
+    _, hospital_headers = create_hospital_user(client, hospital["id"])
+    body = report(client, injury=True)
+    assert body["hospital"]["id"] == hospital["id"] and body["hospital_status"] == "NOTIFIED"
+    seen = client.get(f"/api/hospital/incidents/{body['incident_id']}", headers=hospital_headers).json()
+    assert seen["verification_status"] == "PENDING"
+    assert "pre-alerted" in seen["timeline"][-1]["message"]
+    # The hospital can get ready (accept) without waiting for police.
+    accepted = client.post(f"/api/hospital/incidents/{body['incident_id']}/accept", headers=hospital_headers, json={})
+    assert accepted.status_code == 200 and accepted.json()["hospital_status"] == "ACCEPTED"
+
+
+def test_police_verify_is_idempotent_and_police_only(client):
+    incident_id = report(client, injury=False)["incident_id"]
+    for headers in (client.reporter_headers, client.admin_headers):
+        assert client.post(f"/api/incidents/{incident_id}/verify", headers=headers).status_code == 403
+    first = police_call(client, "POST", f"/api/incidents/{incident_id}/verify").json()
+    again = police_call(client, "POST", f"/api/incidents/{incident_id}/verify").json()
+    assert first["verification_status"] == again["verification_status"] == "VERIFIED"
+    assert [e["event"] for e in again["timeline"]].count("POLICE_VERIFIED") == 1
+
+
+def test_dispatching_police_verifies_the_report(client):
+    incident_id = report(client, injury=False)["incident_id"]
+    body = police_call(client, "POST", f"/api/incidents/{incident_id}/police", json={"status": "DISPATCHED"}).json()
+    assert body["verification_status"] == "VERIFIED"
+    assert "POLICE_VERIFIED" in [e["event"] for e in body["timeline"]]
+
+
+def test_rejecting_withdraws_hospital_and_closes_report(client):
+    hospital = create_hospital(client)
+    _, hospital_headers = create_hospital_user(client, hospital["id"])
+    incident_id = report(client, injury=True)["incident_id"]
+    assert police_call(client, "POST", f"/api/incidents/{incident_id}/reject", json={"reason": "NOPE"}).status_code == 422
+    rejected = police_call(client, "POST", f"/api/incidents/{incident_id}/reject",
+                           json={"reason": "FALSE_REPORT", "note": "Caller admitted prank"}).json()
+    assert rejected["verification_status"] == "REJECTED"
+    assert rejected["status"] == "RESOLVED"
+    assert rejected["hospital_status"] == "WITHDRAWN"
+    events = [e["event"] for e in rejected["timeline"]]
+    assert events[-2:] == ["REPORT_REJECTED", "HOSPITAL_WITHDRAWN"]
+    assert "false report" in rejected["timeline"][-2]["message"]
+    # Nothing else can happen on a rejected report.
+    assert client.post(f"/api/hospital/incidents/{incident_id}/accept", headers=hospital_headers, json={}).status_code == 409
+    assert police_call(client, "POST", f"/api/incidents/{incident_id}/police", json={"status": "DISPATCHED"}).status_code == 409
+    assert police_call(client, "POST", f"/api/incidents/{incident_id}/verify").status_code == 409
+    assert police_call(client, "POST", f"/api/incidents/{incident_id}/request-hospital").status_code == 409
+
+
+def test_verified_report_cannot_be_rejected(client):
+    incident_id = report(client, injury=False)["incident_id"]
+    police_call(client, "POST", f"/api/incidents/{incident_id}/verify")
+    assert police_call(client, "POST", f"/api/incidents/{incident_id}/reject", json={"reason": "DUPLICATE"}).status_code == 409
+
+
+def test_police_can_request_a_hospital_for_a_no_injury_report(client):
+    incident_id = report(client, injury=False)["incident_id"]
+    # No hospital in the system yet.
+    assert police_call(client, "POST", f"/api/incidents/{incident_id}/request-hospital").status_code == 409
+    hospital = create_hospital(client)
+    _, hospital_headers = create_hospital_user(client, hospital["id"])
+    body = police_call(client, "POST", f"/api/incidents/{incident_id}/request-hospital").json()
+    assert body["hospital_status"] == "NOTIFIED" and body["verification_status"] == "VERIFIED"
+    assert client.get(f"/api/hospital/incidents/{incident_id}", headers=hospital_headers).status_code == 200
+    assert police_call(client, "POST", f"/api/incidents/{incident_id}/request-hospital").status_code == 409
+
+
+def test_witness_tracking_shows_verification(client):
+    incident_id = report(client, injury=False, email="tracker@example.com")["incident_id"]
+    token = tracking_token_from_mock_email(client)
+    police_call(client, "POST", f"/api/incidents/{incident_id}/verify")
+    body = client.get(f"/api/incidents/{incident_id}/guest-tracking", headers={"X-Guest-Tracking-Token": token}).json()
+    assert body["verification_status"] == "VERIFIED"
+    assert "Police verified the report" in [e["message"] for e in body["timeline"]]

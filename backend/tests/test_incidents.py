@@ -488,7 +488,10 @@ def test_combined_voice_timeline_resolution_and_facilities(client):
         "message": "Response teams updated",
     }).json()
     assert updated["status"] == "RESPONDING"
-    assert len(updated["timeline"]) == 4
+    # Acting on the report verifies it (police-first flow).
+    assert updated["verification_status"] == "VERIFIED"
+    assert [e["event"] for e in updated["timeline"]].count("POLICE_VERIFIED") == 1
+    assert len(updated["timeline"]) == 5
     same = police_call(client, "PATCH", f"/api/incidents/{incident['incident_id']}/response", json={
         "police_status": "DISPATCHED", "traffic_status": "DIVERSION_INITIATED",
     }).json()
