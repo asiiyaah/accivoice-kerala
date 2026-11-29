@@ -5,14 +5,12 @@ from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, inspect, select, text
-from sqlalchemy.schema import CreateTable
+from sqlalchemy import select
 from sqlalchemy.orm import sessionmaker
-from sqlalchemy.pool import StaticPool
 
 import app.main as main_module
 from app.config import Settings
-from app.database import Base, build_engine, get_db, init_db, normalize_database_url
+from app.database import Base, build_engine, get_db, normalize_database_url
 from app.models.guest_tracking_credential import GuestTrackingCredential
 from app.models.hospital import Hospital
 from app.models.incident import Incident, IncidentEvent
@@ -28,8 +26,8 @@ TEST_PASSWORD_HASH = "legacy-test-password-hash"
 
 
 @pytest.fixture
-def client(monkeypatch):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+def client(monkeypatch, postgres_engine):
+    engine = postgres_engine
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     Base.metadata.create_all(engine)
     db = TestingSession()
@@ -65,7 +63,7 @@ def client(monkeypatch):
         lambda email, _password, _name: {"id": f"test-hospital:{email}"},
     )
 
-    monkeypatch.setattr(main_module, "init_db", lambda: Base.metadata.create_all(engine))
+    monkeypatch.setattr(main_module, "verify_postgresql_schema", lambda: None)
     main_module.app.dependency_overrides[get_db] = override_get_db
     mock_email_service = MockEmailService()
     main_module.app.dependency_overrides[get_email_service] = lambda: mock_email_service
@@ -79,8 +77,6 @@ def client(monkeypatch):
         test_client.mock_email_service = mock_email_service
         yield test_client
     main_module.app.dependency_overrides.clear()
-    Base.metadata.drop_all(engine)
-    engine.dispose()
 
 
 def create_incident(client):
@@ -427,16 +423,18 @@ def test_police_can_access_dashboard_and_update_responses(client):
     assert client.get(f"/api/incidents/{incident['incident_id']}", headers=client.police_headers).status_code == 200
 
 
-def test_database_url_supports_sqlite_and_render_postgresql(monkeypatch):
+def test_database_url_is_required_and_supports_postgresql_only(monkeypatch):
+    from pydantic import ValidationError
+
     monkeypatch.delenv("DATABASE_URL", raising=False)
-    assert Settings(_env_file=None).database_url == "sqlite:///./accivoice.db"
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None)
 
     monkeypatch.setenv("DATABASE_URL", "postgresql://render-user@localhost/accivoice")
     assert Settings(_env_file=None).database_url == "postgresql://render-user@localhost/accivoice"
 
-    sqlite_engine = build_engine("sqlite://")
-    assert sqlite_engine.dialect.name == "sqlite"
-    sqlite_engine.dispose()
+    with pytest.raises(ValueError, match="must use PostgreSQL"):
+        build_engine("sqlite://")
 
     url = "postgresql://render-user@localhost/accivoice"
     assert normalize_database_url(url) == "postgresql+psycopg://render-user@localhost/accivoice"
@@ -444,79 +442,6 @@ def test_database_url_supports_sqlite_and_render_postgresql(monkeypatch):
     assert postgres_engine.dialect.name == "postgresql"
     assert postgres_engine.dialect.driver == "psycopg"
     postgres_engine.dispose()
-
-
-def test_database_initialization_adds_reporter_id_to_existing_sqlite_schema():
-    legacy_engine = create_engine("sqlite://")
-    with legacy_engine.begin() as connection:
-        connection.execute(text("CREATE TABLE incidents (id VARCHAR(32) PRIMARY KEY)"))
-    init_db(legacy_engine)
-    columns = {column["name"] for column in inspect(legacy_engine).get_columns("incidents")}
-    assert "reporter_id" in columns
-    legacy_engine.dispose()
-
-
-def test_database_initialization_adds_hospital_fields_to_existing_schema():
-    legacy_engine = create_engine("sqlite://")
-    with legacy_engine.begin() as connection:
-        connection.execute(text(
-            "CREATE TABLE users (id INTEGER PRIMARY KEY, name VARCHAR(128), email VARCHAR(320), "
-            "password_hash VARCHAR(512), role VARCHAR(16), created_at DATETIME)"
-        ))
-        connection.execute(text("CREATE TABLE incidents (id VARCHAR(32) PRIMARY KEY)"))
-    init_db(legacy_engine)
-    user_columns = {column["name"] for column in inspect(legacy_engine).get_columns("users")}
-    incident_columns = {column["name"] for column in inspect(legacy_engine).get_columns("incidents")}
-    event_columns = {column["name"] for column in inspect(legacy_engine).get_columns("incident_events")}
-    assert {"hospital_id", "is_active"} <= user_columns
-    assert {"hospital_id", "reporter_id"} <= incident_columns
-    assert {"actor_role", "actor_id"} <= event_columns
-    assert "hospitals" in inspect(legacy_engine).get_table_names()
-    legacy_engine.dispose()
-
-
-def test_database_initialization_migrates_existing_user_owned_incidents_once():
-    legacy_engine = create_engine("sqlite://")
-    with legacy_engine.begin() as connection:
-        connection.execute(CreateTable(User.__table__))
-        old_incident_ddl = str(CreateTable(Incident.__table__).compile(legacy_engine))
-        old_incident_ddl = old_incident_ddl.replace("REFERENCES reporters (id)", "REFERENCES users (id)")
-        old_incident_ddl = old_incident_ddl.replace("latitude FLOAT,", "latitude FLOAT NOT NULL,")
-        old_incident_ddl = old_incident_ddl.replace("longitude FLOAT,", "longitude FLOAT NOT NULL,")
-        connection.exec_driver_sql(old_incident_ddl)
-        connection.execute(User.__table__.insert().values(
-            id=1, name="Legacy Reporter", email="legacy@example.com",
-            password_hash="legacy-hash", role="REPORTER",
-        ))
-        connection.execute(Incident.__table__.insert().values(
-            id="ACC-1001", transcript="old incident", location="Kakkanad", latitude=10.0,
-            longitude=76.0, vehicles=["bike"], injury_reported=False, road_blocked=False,
-            priority="LOW", status="REPORTED", police_status="PENDING",
-            ambulance_status="NOT_REQUIRED", hospital_status="NOT_REQUIRED",
-            traffic_status="NORMAL", reporter_id=1,
-        ))
-    init_db(legacy_engine)
-    incident_columns = {column["name"]: column for column in inspect(legacy_engine).get_columns("incidents")}
-    assert incident_columns["latitude"]["nullable"] is True
-    assert incident_columns["longitude"]["nullable"] is True
-    with legacy_engine.connect() as connection:
-        incident_reporter_id = connection.scalar(select(Incident.__table__.c.reporter_id).where(
-            Incident.__table__.c.id == "ACC-1001"
-        ))
-        linked_user_id = connection.scalar(select(Reporter.__table__.c.user_id).where(
-            Reporter.__table__.c.id == incident_reporter_id
-        ))
-        claimed_user_id = connection.scalar(select(IncidentClaim.__table__.c.user_id).where(
-            IncidentClaim.__table__.c.incident_id == "ACC-1001"
-        ))
-    assert linked_user_id == 1
-    assert claimed_user_id == 1
-    init_db(legacy_engine)
-    with legacy_engine.connect() as connection:
-        assert connection.scalar(select(Incident.__table__.c.reporter_id).where(
-            Incident.__table__.c.id == "ACC-1001"
-        )) == incident_reporter_id
-    legacy_engine.dispose()
 
 
 def test_health_and_incident_crud(client):

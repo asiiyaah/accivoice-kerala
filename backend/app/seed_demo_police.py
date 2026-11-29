@@ -3,7 +3,7 @@
 from sqlalchemy import select
 
 from app.config import settings
-from app.database import SessionLocal, engine, init_db, verify_postgresql_schema
+from app.database import SessionLocal, verify_postgresql_schema
 from app.models.user import User
 from app.services.auth import create_supabase_auth_user, find_confirmed_supabase_user
 
@@ -13,10 +13,7 @@ def main() -> None:
     if not password or len(password) < 12:
         raise SystemExit("Set DEMO_POLICE_PASSWORD to a value of at least 12 characters before seeding.")
 
-    if engine.dialect.name == "sqlite":
-        init_db()
-    else:
-        verify_postgresql_schema()
+    verify_postgresql_schema()
     with SessionLocal() as db:
         existing = db.scalar(select(User).where(User.email == settings.demo_police_email.lower()))
         if existing is not None:

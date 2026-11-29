@@ -47,29 +47,8 @@ def get_incident(db: Session, incident_id: str) -> Incident:
 
 
 def next_incident_id(db: Session) -> str:
-    """Reserve an incident number atomically on either supported database."""
-    if db.get_bind().dialect.name == "postgresql":
-        number = db.scalar(text("SELECT nextval('incident_id_seq')"))
-    else:
-        # SQLite has no sequences. Initialize a technical counter for test DBs
-        # and older local databases, then increment it in one atomic UPDATE.
-        db.execute(text(
-            "CREATE TABLE IF NOT EXISTS accivoice_sequences "
-            "(name VARCHAR(64) PRIMARY KEY, last_value INTEGER NOT NULL)"
-        ))
-        db.execute(text(
-            "INSERT INTO accivoice_sequences (name, last_value) "
-            "SELECT 'incident', COALESCE(MAX(CAST(SUBSTR(id, 5) AS INTEGER)), 1000) "
-            "FROM incidents WHERE 1 "
-            "ON CONFLICT(name) DO UPDATE SET last_value = "
-            "MAX(accivoice_sequences.last_value, excluded.last_value)"
-        ))
-        db.execute(text(
-            "UPDATE accivoice_sequences SET last_value = last_value + 1 WHERE name = 'incident'"
-        ))
-        number = db.scalar(text(
-            "SELECT last_value FROM accivoice_sequences WHERE name = 'incident'"
-        ))
+    """Reserve an incident number from PostgreSQL's incident ID sequence."""
+    number = db.scalar(text("SELECT nextval('incident_id_seq')"))
     if number is None:
         raise RuntimeError("Could not reserve an incident ID")
     return f"ACC-{number:04d}"

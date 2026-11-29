@@ -669,7 +669,7 @@ Real ambulance APIs and hospital APIs are **not part of the hackathon implementa
 Create `.env`:
 
 ```env
-DATABASE_URL=sqlite:///./accivoice.db
+DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST:5432/postgres?sslmode=require
 
 OPENAI_API_KEY=
 OPENAI_MODEL=
