@@ -33,7 +33,6 @@ AcciVoice Kerala is a **voice-first emergency incident reporting and response-co
 - [WISPR × Scaler Hackathon](#wispr--scaler-hackathon)
 - [Team Contributions](#team-contributions)
 - [Future Scope](#future-scope)
-- [License](#license)
 
 ---
 
@@ -680,11 +679,11 @@ In high-stress road incidents across Kerala, witnesses rarely have the time or c
 
 ## Team Contributions
 
-| Team Member | Workstream | GitHub | Major Contributions |
-|---|---|---|---|
-| **Asiya Muhammed Sali** | **Backend** | `[GitHub Profile](https://github.com/asiiyaah)` | FastAPI backend, PostgreSQL/Supabase integration, database models and migrations, authentication/authorization, incident APIs and lifecycle, police/hospital/ambulance/traffic workflows, admin functionality, security, testing, and backend Docker configuration. |
-| **Athira V** | **Frontend** | `[GitHub Profile](https://github.com/Athi183)` | Citizen reporting experience, voice-reporting UI, transcript review and confirmation, incident tracking, police and hospital dashboards, response/timeline views, maps, reusable frontend components, demo/mock presentation, and frontend Docker configuration. |
-| **Fathima Mehrin V S** | **AI / Voice** | `[GitHub Profile](https://github.com/FathimaMehrinVS)` | Voice-first interaction, Wispr Flow-compatible voice input, transcript handling, Malayalam/English/mixed-language input flow, accident-information extraction, priority classification, transcript analysis, voice confirmation/correction, and browser voice-input fallback where implemented. |
+| Team Member | Workstream | Major Contributions |
+|---|---|---|
+| **[Asiya Muhammed Sali](https://github.com/asiiyaah)** | **Backend** | FastAPI backend, PostgreSQL/Supabase integration, database models and migrations, authentication/authorization, incident APIs and lifecycle, police/hospital/ambulance/traffic workflows, admin functionality, security, testing, and backend Docker configuration. |
+| **[Athira V](https://github.com/Athi183)** | **Frontend** | Citizen reporting experience, voice-reporting UI, transcript review and confirmation, incident tracking, police and hospital dashboards, response/timeline views, maps, reusable frontend components, demo/mock presentation, and frontend Docker configuration. |
+| **[Fathima Mehrin V S](https://github.com/FathimaMehrinVS)** | **AI / Voice** | Voice-first interaction, Wispr Flow-compatible voice input, transcript handling, Malayalam/English/mixed-language input flow, accident-information extraction, priority classification, transcript analysis, voice confirmation/correction, and browser voice-input fallback where implemented. |
 
 ---
 
@@ -702,9 +701,3 @@ The following capabilities are **not implemented in the current prototype** and 
 - Real-time push notifications / WebSockets replacing polling
 - Offline / low-connectivity SMS or queued submission fallback
 - Production-grade hardening, SLA monitoring, and regulatory compliance
-
----
-
-## License
-
-No repository license file is currently included. Contact the repository owners regarding licensing and reuse terms.
