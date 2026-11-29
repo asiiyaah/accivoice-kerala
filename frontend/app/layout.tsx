@@ -6,6 +6,9 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "AcciVoice Kerala",
   description: "See an accident. Speak naturally. Get the right help moving.",
+  applicationName: "AcciVoice Kerala",
+  // iPhone "Add to Home Screen": full screen, short name under the icon.
+  appleWebApp: { capable: true, title: "AcciVoice", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = {
