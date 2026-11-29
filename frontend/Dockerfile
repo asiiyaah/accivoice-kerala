@@ -29,6 +29,9 @@ WORKDIR /app
 
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --omit=dev
+# Next.js loads next.config.ts when the production server starts, so retain the
+# TypeScript package used by the build even though it is a development dependency.
+COPY --from=dependencies /app/node_modules/typescript ./node_modules/typescript
 COPY frontend/next.config.ts ./next.config.ts
 COPY --from=builder /app/.next ./.next
 
