@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import FieldMic from "@/components/FieldMic";
 import Icon from "@/components/Icon";
+import SayAllMic from "@/components/SayAllMic";
 import ReportHeader from "@/components/ReportHeader";
 import LocationChip from "@/components/LocationChip";
 import { createIncident, incidentCoords } from "@/lib/api";
 import { isEmail, isPhone, useAuth } from "@/lib/auth";
 import { useT } from "@/lib/i18n";
 import { useReport } from "@/lib/report-store";
-import { spokenEmail, spokenName, spokenPhone } from "@/lib/speech";
+import { type ContactParts, looksLikeFullContact, parseContact, spokenEmail, spokenName, spokenPhone } from "@/lib/speech";
 
 const SAVED_KEY = "accivoice.contact.v1";
 
@@ -26,6 +27,7 @@ export default function ReporterDetails() {
   const [touched, setTouched] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [spoken, setSpoken] = useState<string | null>(null);
 
   useEffect(() => {
     if (ready && !report.analysis) router.replace("/report/listening");
@@ -96,6 +98,31 @@ export default function ReporterDetails() {
   const set = (k: keyof Contact) => (e: React.ChangeEvent<HTMLInputElement>) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
 
+  // One utterance → whichever of name / mobile / email it clearly contained.
+  function applySpoken(said: string) {
+    const parts: ContactParts = parseContact(said);
+    setForm((f) => ({ ...f, ...parts }));
+    const label = { name: t("details.name"), phone: t("details.mobile"), email: t("details.email") };
+    const after = { ...form, ...parts };
+    const filled = (["name", "phone", "email"] as const).filter((k) => parts[k]).map((k) => label[k]);
+    const missing = (["name", "phone", "email"] as const).filter((k) => !after[k].trim()).map((k) => label[k]);
+    setSpoken(
+      !filled.length
+        ? t("details.nothing")
+        : [t("details.filled", { fields: filled.join(", ") }), missing.length ? t("details.missing", { fields: missing.join(", ") }) : ""]
+            .filter(Boolean)
+            .join(" "),
+    );
+  }
+
+  // Wispr Flow types a whole sentence into the focused field: if the name field suddenly
+  // receives "name + number/email", split it across the form.
+  const setName = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    if (value.length - form.name.length > 8 && looksLikeFullContact(value)) applySpoken(value);
+    else setForm((f) => ({ ...f, name: value }));
+  };
+
   return (
     <main className="flex flex-1 flex-col">
       <ReportHeader back={{ href: "/report/review", label: t("common.back") }} step={2} />
@@ -121,10 +148,18 @@ export default function ReporterDetails() {
           </div>
         )}
 
-        <p className="mt-5 flex items-start gap-2 text-sm text-ink-2">
-          <Icon name="mic" className="mt-0.5 h-4 w-4 shrink-0 text-signal" />
-          {t("details.voiceHint")}
-        </p>
+        <div className="mt-5">
+          <SayAllMic lang={lang === "ml" ? "ml-IN" : "en-IN"} onDone={applySpoken} />
+          {spoken && (
+            <p role="status" className="mt-2 rounded-xl bg-go-soft px-3 py-2 text-sm font-medium text-go">
+              {spoken}
+            </p>
+          )}
+          <p className="mt-2 flex items-start gap-2 text-xs text-ink-3">
+            <Icon name="mic" className="mt-px h-3.5 w-3.5 shrink-0 text-signal" />
+            {t("details.voiceHint")}
+          </p>
+        </div>
         <form
           className="mt-3 space-y-3"
           onSubmit={(e) => {
@@ -135,7 +170,7 @@ export default function ReporterDetails() {
         >
           <Field label={t("details.name")} hint={t("details.nameHint")} error={touched ? errors.name : null}>
             <span className="relative block">
-              <input value={form.name} onChange={set("name")} autoComplete="name" className={inputCls} placeholder={t("details.namePh")} />
+              <input value={form.name} onChange={setName} autoComplete="name" className={inputCls} placeholder={t("details.namePh")} />
               <FieldMic
                 lang={lang === "ml" ? "ml-IN" : "en-IN"}
                 label={t("details.sayName")}

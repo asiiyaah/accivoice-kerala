@@ -221,8 +221,20 @@ const STRINGS = {
   "details.email": { en: "Email", ml: "ഇമെയിൽ" },
   "details.emailHint": { en: "We'll send your tracking link here", ml: "ട്രാക്കിംഗ് ലിങ്ക് ഇവിടേക്ക് അയയ്ക്കും" },
   "details.voiceHint": {
-    en: "In a hurry? Tap the mic in a field and say it — or hold your Wispr Flow key.",
-    ml: "തിരക്കിലാണോ? ഫീൽഡിലെ മൈക്കിൽ ടാപ്പ് ചെയ്ത് പറയൂ — അല്ലെങ്കിൽ Wispr Flow കീ അമർത്തിപ്പിടിക്കൂ.",
+    en: "Or tap the mic in one field — or hold your Wispr Flow key and say everything into Name.",
+    ml: "അല്ലെങ്കിൽ ഒരു ഫീൽഡിലെ മൈക്കിൽ ടാപ്പ് ചെയ്യൂ — അല്ലെങ്കിൽ Wispr Flow കീ അമർത്തിപ്പിടിച്ച് എല്ലാം പേരിന്റെ ഫീൽഡിൽ പറയൂ.",
+  },
+  "details.sayAll": { en: "Say all your details", ml: "എല്ലാ വിവരങ്ങളും ഒരുമിച്ച് പറയൂ" },
+  "details.sayAllEg": {
+    en: "e.g. “My name is Athira, number 98470 01234, email athira at gmail dot com”",
+    ml: "ഉദാ: “എന്റെ പേര് അതിര, നമ്പർ 98470 01234, ഇമെയിൽ athira at gmail dot com”",
+  },
+  "details.listeningAll": { en: "Listening… tap when done", ml: "കേൾക്കുന്നു… കഴിഞ്ഞാൽ ടാപ്പ് ചെയ്യൂ" },
+  "details.filled": { en: "Filled: {fields}.", ml: "പൂരിപ്പിച്ചു: {fields}." },
+  "details.missing": { en: "Still needed: {fields}.", ml: "ഇനി വേണ്ടത്: {fields}." },
+  "details.nothing": {
+    en: "Couldn't pick out a name, number or email — try again, or use a field's mic.",
+    ml: "പേര്, നമ്പർ, ഇമെയിൽ ഒന്നും കിട്ടിയില്ല — വീണ്ടും ശ്രമിക്കൂ, അല്ലെങ്കിൽ ഫീൽഡിലെ മൈക്ക് ഉപയോഗിക്കൂ.",
   },
   "details.sayName": { en: "Say your name", ml: "പേര് പറയൂ" },
   "details.sayPhone": { en: "Say your mobile number", ml: "മൊബൈൽ നമ്പർ പറയൂ" },
