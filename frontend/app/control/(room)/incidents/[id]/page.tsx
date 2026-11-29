@@ -7,8 +7,9 @@ import Icon from "@/components/Icon";
 import VoiceButton from "@/components/VoiceButton";
 import LiveMap from "@/components/control/Map";
 import ResponsePanels from "@/components/control/ResponsePanels";
+import VerificationPanel, { VerificationChip } from "@/components/control/VerificationPanel";
 import { PageHeader, Panel, PriorityTag } from "@/components/control/ui";
-import { policeOnly, resolveIncident, updateResponse, voiceUpdate } from "@/lib/api";
+import { policeOnly, rejectReport, requestHospital, resolveIncident, updateResponse, verifyReport, voiceUpdate } from "@/lib/api";
 import { parseVoiceUpdate } from "@/lib/mock";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
 import { useIncident, useNow } from "@/lib/hooks";
@@ -71,6 +72,7 @@ export default function CommandView() {
             >
               {statusLabel(incident.status)}
             </span>
+            <VerificationChip status={incident.verification_status} />
           </span>
         }
         updatedAt={updatedAt}
@@ -115,10 +117,22 @@ export default function CommandView() {
           </p>
         )}
 
+        <VerificationPanel
+          incident={incident}
+          busy={busy}
+          onVerify={() => run(() => verifyReport(id))}
+          onReject={(reason, note) => run(() => rejectReport(id, reason, note))}
+        />
+
         <div className="grid gap-6 xl:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
           <div className="space-y-6">
             <Panel title="Response coordination" bodyClassName="">
-              <ResponsePanels incident={incident} act={act} busy={busy} />
+              <ResponsePanels
+                incident={incident}
+                act={act}
+                busy={busy}
+                onRequestHospital={() => run(() => requestHospital(id))}
+              />
             </Panel>
 
             {!resolved && <OfficerVoiceUpdate id={id} current={incident} onDone={setData} />}

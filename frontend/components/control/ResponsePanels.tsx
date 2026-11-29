@@ -18,14 +18,25 @@ const TABS: { key: "police" | "ambulance" | "hospital" | "traffic"; label: strin
   { key: "traffic", label: "Traffic", icon: "traffic", field: "traffic_status" },
 ];
 
-export default function ResponsePanels({ incident, act, busy }: { incident: Incident; act: Act; busy: boolean }) {
+export default function ResponsePanels({
+  incident,
+  act,
+  busy,
+  onRequestHospital,
+}: {
+  incident: Incident;
+  act: Act;
+  busy: boolean;
+  /** Police ask for the nearest hospital (no hospital is contacted for no-injury reports). */
+  onRequestHospital?: () => void;
+}) {
   const [tab, setTab] = useState<(typeof TABS)[number]["key"]>("police");
   const locked = incident.status === "RESOLVED";
   const point: [number, number] | null =
     incident.latitude != null && incident.longitude != null
       ? [incident.latitude, incident.longitude]
       : coordsFor(incident.location);
-  const props = { incident, act, disabled: busy || locked, point };
+  const props = { incident, act, disabled: busy || locked, point, onRequestHospital };
 
   return (
     <div>
@@ -61,7 +72,13 @@ export default function ResponsePanels({ incident, act, busy }: { incident: Inci
   );
 }
 
-type PanelProps = { incident: Incident; act: Act; disabled: boolean; point: [number, number] | null };
+type PanelProps = {
+  incident: Incident;
+  act: Act;
+  disabled: boolean;
+  point: [number, number] | null;
+  onRequestHospital?: () => void;
+};
 
 export function Stepper({ stages, status }: { stages: readonly string[]; status: string }) {
   const idx = stages.indexOf(status);
@@ -103,7 +120,7 @@ export function ActionButton({
       type="button"
       onClick={onClick}
       disabled={disabled}
-      className={`rounded-xl px-4 py-2.5 text-sm font-bold transition disabled:opacity-40 ${
+      className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold transition disabled:opacity-40 ${
         tone === "primary" ? "bg-white text-night hover:bg-white/90" : "border border-night-line text-white/80 hover:bg-white/5"
       }`}
     >
@@ -179,8 +196,25 @@ function AmbulancePanel({ incident }: PanelProps) {
   );
 }
 
-function HospitalPanel({ incident }: PanelProps) {
+function HospitalPanel({ incident, disabled, onRequestHospital }: PanelProps) {
   const s = String(incident.hospital_status);
+  const unverified = incident.verification_status === "PENDING";
+  if (s === "WITHDRAWN")
+    return <Note>The hospital pre-alert was withdrawn when this report was rejected.</Note>;
+  if (s === "NOT_REQUIRED" && !incident.selected_hospital && !incident.hospital)
+    return (
+      <div className="space-y-4">
+        <Note>
+          <b className="text-white">No hospital contacted</b> — the witness reported no injury. If someone is hurt, ask
+          the nearest hospital to take over (this also marks the report verified).
+        </Note>
+        {onRequestHospital && (
+          <ActionButton disabled={disabled} onClick={onRequestHospital}>
+            <Icon name="hospital" className="h-4 w-4" /> Request nearest hospital
+          </ActionButton>
+        )}
+      </div>
+    );
   const name = incident.selected_hospital ?? incident.hospital?.name;
   const reassignmentPending = incident.timeline?.some(
     (event) => event.code === "HOSPITAL_REASSIGNMENT_PENDING",
@@ -205,8 +239,10 @@ function HospitalPanel({ incident }: PanelProps) {
       <Note>
         {reassignmentPending
           ? "No other active hospital was available after the decline. Follow up with another hospital manually."
+          : s === "NOTIFIED" && unverified
+          ? "Pre-alerted because an injury was reported, so it can get ready while you verify. Reject the report to withdraw it."
           : s === "NOTIFIED"
-          ? "Assigned automatically as the nearest active hospital. Waiting for it to accept or decline."
+          ? "Assigned as the nearest active hospital. Waiting for it to accept or decline."
           : s === "ACCEPTED"
             ? "The hospital has accepted this patient and is coordinating the ambulance."
             : s === "DECLINED"

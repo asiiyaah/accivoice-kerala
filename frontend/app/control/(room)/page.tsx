@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import Icon from "@/components/Icon";
 import LiveMap from "@/components/control/Map";
+import { VerificationChip } from "@/components/control/VerificationPanel";
 import { PageHeader, Panel, PriorityTag, ResponseStrip } from "@/components/control/ui";
 import { cap, timeAgo } from "@/lib/format";
 import { isActive, useFacilities, useIncidents, useNow } from "@/lib/hooks";
@@ -115,7 +116,10 @@ function FeedItem({ incident: i, now, highlight }: { incident: Incident; now: nu
       >
         <div className="flex items-center justify-between gap-2">
           <span className="font-mono text-sm font-bold text-hazard">{i.id}</span>
-          <PriorityTag priority={i.priority} resolved={resolved} />
+          <span className="flex items-center gap-1.5">
+            {i.verification_status === "PENDING" && <VerificationChip status="PENDING" />}
+            <PriorityTag priority={i.priority} resolved={resolved} />
+          </span>
         </div>
         <p className="mt-1.5 font-display text-lg font-bold leading-tight">{i.location}</p>
         <p className="mt-0.5 text-xs text-white/50">

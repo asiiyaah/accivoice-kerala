@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 import DistrictSelect from "@/components/admin/DistrictSelect";
 import { districtName } from "@/lib/districts";
+import { VerificationChip } from "@/components/control/VerificationPanel";
 import { PageHeader, PriorityTag, ResponseStrip, StatusText } from "@/components/control/ui";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
 import { isActive, useIncidents, useNow } from "@/lib/hooks";
@@ -166,6 +167,11 @@ function IncidentList() {
                         >
                           {statusLabel(i.status)}
                         </span>
+                        {i.verification_status && i.verification_status !== "VERIFIED" && (
+                          <span className="ml-1.5 inline-block align-middle">
+                            <VerificationChip status={i.verification_status} />
+                          </span>
+                        )}
                       </td>
                     </tr>
                   );
@@ -250,7 +256,9 @@ function MobileCards({
               <div className="mt-3 flex items-center justify-between">
                 <ResponseStrip incident={i} />
                 <span className="text-[11px] text-white/40">
-                  {statusLabel(i.status)} · {timeAgo(i.created_at, now)}
+                  {statusLabel(i.status)}
+                  {i.verification_status === "PENDING" && <span className="text-hazard"> · Unverified</span>}
+                  {i.verification_status === "REJECTED" && " · Rejected"} · {timeAgo(i.created_at, now)}
                 </span>
               </div>
             </Link>

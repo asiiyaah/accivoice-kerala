@@ -14,7 +14,8 @@ function Nav() {
   const view = useSearchParams().get("view");
   const { data } = useIncidents();
   const active = data?.filter((i) => i.status !== "RESOLVED").length;
-  const waiting = data?.filter((i) => i.status === "REPORTED").length ?? 0;
+  // Police-first: new reports wait for verification before anything else.
+  const waiting = data?.filter((i) => i.verification_status === "PENDING" && i.status !== "RESOLVED").length ?? 0;
 
   const items: { href: string; label: string; icon: IconName; on: boolean; badge?: number }[] = [
     { href: "/control", label: "Overview", icon: "pin", on: path === "/control" },
@@ -61,7 +62,7 @@ function Nav() {
           className="mt-4 flex items-center gap-2 rounded-xl border border-signal/40 bg-signal/10 px-3 py-2.5 text-xs font-bold text-red-200"
         >
           <span className="h-2 w-2 animate-pulse rounded-full bg-signal" />
-          {waiting} awaiting first response
+          {waiting} awaiting verification
         </Link>
       )}
     </>
