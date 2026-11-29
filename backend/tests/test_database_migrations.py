@@ -263,3 +263,31 @@ def test_postgresql_migration_and_schema_constraints():
     assert "auth_user_id" in user_columns
     assert "password_hash" in user_columns
     engine.dispose()
+
+
+def test_alembic_upgrade_is_safe_on_database_created_by_init_db(tmp_path):
+    """Running `alembic upgrade head` on a local SQLite DB that the app already created
+    (init_db) must not try to re-add existing columns or tables."""
+    pytest.importorskip("alembic")
+    from alembic import command
+    from alembic.config import Config
+
+    from app.database import init_db
+
+    url = f"sqlite:///{tmp_path / 'app-created.db'}"
+    engine = build_engine(url)
+    init_db(engine)
+    engine.dispose()
+
+    config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
+    config.attributes["database_url"] = url
+    command.upgrade(config, "head")
+    command.upgrade(config, "head")  # idempotent
+
+    engine = build_engine(url)
+    inspector = inspect(engine)
+    assert {"district", "auth_user_id"} <= {column["name"] for column in inspector.get_columns("users")}
+    assert inspector.has_table("audit_log")
+    with engine.connect() as connection:
+        assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0003_district_admin_and_audit"
+    engine.dispose()

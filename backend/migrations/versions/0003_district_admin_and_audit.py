@@ -10,11 +10,22 @@ depends_on = None
 
 
 def upgrade() -> None:
+    # Safe on databases created by app.database.init_db: skip what already exists.
+    inspector = sa.inspect(op.get_bind())
     for table in ("hospitals", "users", "incidents"):
-        with op.batch_alter_table(table) as batch:
-            batch.add_column(sa.Column("district", sa.String(length=8), nullable=True))
-        op.create_index(f"ix_{table}_district", table, ["district"])
+        if "district" not in {column["name"] for column in inspector.get_columns(table)}:
+            with op.batch_alter_table(table) as batch:
+                batch.add_column(sa.Column("district", sa.String(length=8), nullable=True))
+        if f"ix_{table}_district" not in {index["name"] for index in inspector.get_indexes(table)}:
+            op.create_index(f"ix_{table}_district", table, ["district"])
 
+    if not inspector.has_table("audit_log"):
+        _create_audit_log()
+
+    _backfill()
+
+
+def _create_audit_log() -> None:
     op.create_table(
         "audit_log",
         sa.Column("id", sa.Integer(), primary_key=True, autoincrement=True),
@@ -31,13 +42,18 @@ def upgrade() -> None:
     for column in ("created_at", "actor_user_id", "action", "district"):
         op.create_index(f"ix_audit_log_{column}", "audit_log", [column])
 
-    # Backfill districts from existing coordinates (nearest district headquarters).
+
+def _backfill() -> None:
+    """Fill missing districts from existing coordinates (nearest district headquarters)."""
     from app.services.districts import district_for
 
     bind = op.get_bind()
     for table in ("hospitals", "incidents"):
         rows = bind.execute(
-            sa.text(f"SELECT id, latitude, longitude FROM {table} WHERE latitude IS NOT NULL AND longitude IS NOT NULL")
+            sa.text(
+                f"SELECT id, latitude, longitude FROM {table} "
+                "WHERE district IS NULL AND latitude IS NOT NULL AND longitude IS NOT NULL"
+            )
         ).fetchall()
         for row_id, latitude, longitude in rows:
             code = district_for(latitude, longitude)
