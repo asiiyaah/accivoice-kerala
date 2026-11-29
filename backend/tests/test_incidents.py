@@ -16,7 +16,9 @@ from sqlalchemy.pool import StaticPool
 import app.main as main_module
 from app.config import Settings
 from app.database import Base, build_engine, get_db, init_db, normalize_database_url
-from app.models.incident import Incident
+from app.models.guest_tracking_credential import GuestTrackingCredential
+from app.models.hospital import Hospital
+from app.models.incident import Incident, IncidentEvent
 from app.models.incident_claim import IncidentClaim, utc_now as claim_utc_now
 from app.models.reporter import Reporter
 from app.models.user import User
@@ -95,6 +97,12 @@ def claim_token_from_mock_email(client):
     return parse_qs(urlparse(link).fragment)["claim_token"][0]
 
 
+def tracking_token_from_mock_email(client):
+    message = client.mock_email_service.sent_messages[-1]
+    link = next(line for line in message.body.splitlines() if "/track/" in line)
+    return parse_qs(urlparse(link).fragment)["token"][0]
+
+
 def test_reporter_registration_login_current_user_and_password_redaction(client):
     payload = {"name": "New Reporter", "email": "New.Reporter@example.com", "password": "new-password-123"}
     registered = client.post("/api/auth/register", json=payload)
@@ -143,19 +151,130 @@ def test_guest_reporting_matches_reporters_and_sends_secure_claim_email(client):
     message = client.mock_email_service.sent_messages[-1]
     assert message.recipient == "guest@example.com"
     assert incident["incident_id"] in message.body
+    assert "Track this incident securely without creating an account" in message.body
+    assert "does not show contact or medical details" in message.body
+    tracking_link = next(line for line in message.body.splitlines() if "/track/" in line)
+    parsed_tracking_link = urlparse(tracking_link)
+    assert parsed_tracking_link.query == ""
+    assert parsed_tracking_link.fragment.startswith("token=")
+    tracking_token = tracking_token_from_mock_email(client)
     token = claim_token_from_mock_email(client)
+    assert tracking_token != token
+    assert tracking_token not in str(incident)
+    assert token not in str(incident)
     with client.testing_session_factory() as db:
         reporter = db.get(Reporter, db.get(Incident, incident["incident_id"]).reporter_id)
         claim = db.scalar(select(IncidentClaim).where(IncidentClaim.incident_id == incident["incident_id"]))
+        tracking = db.scalar(select(GuestTrackingCredential).where(
+            GuestTrackingCredential.incident_id == incident["incident_id"]
+        ))
         assert reporter.user_id is None
         assert claim.token_hash == hashlib.sha256(token.encode()).hexdigest()
         assert claim.claimed_at is None
+        assert tracking.token_hash == hashlib.sha256(tracking_token.encode()).hexdigest()
+        assert tracking.token_hash != tracking_token
 
     second = create_guest_incident(client)
     assert second.status_code == 201
     with client.testing_session_factory() as db:
         reporters = db.scalars(select(Reporter).where(Reporter.email == "guest@example.com")).all()
         assert len(reporters) == 1
+
+
+def test_guest_tracking_returns_only_safe_operational_fields_and_timeline(client):
+    incident = create_guest_incident(client).json()
+    token = tracking_token_from_mock_email(client)
+    with client.testing_session_factory() as db:
+        stored = db.get(Incident, incident["incident_id"])
+        hospital = Hospital(
+            name="Public Hospital Name", address="Kochi", phone="+914841234567",
+            email="private-staff@example.com", latitude=10.02, longitude=76.36,
+        )
+        db.add(hospital)
+        db.flush()
+        stored.hospital_id = hospital.id
+        stored.hospital_status = "ACCEPTED"
+        db.add_all([
+            IncidentEvent(
+                incident_id=stored.id, event="HOSPITAL_ACCEPTED",
+                message="private internal treatment note", actor_role="HOSPITAL", actor_id=999,
+            ),
+            IncidentEvent(
+                incident_id=stored.id, event="OFFICER_VOICE_UPDATE",
+                message="private voice transcript", actor_role="POLICE", actor_id=998,
+            ),
+            IncidentEvent(
+                incident_id=stored.id, event="UNKNOWN_INTERNAL_EVENT",
+                message="unknown private event", actor_role="ADMIN", actor_id=997,
+            ),
+        ])
+        db.commit()
+
+    response = client.get(
+        f"/api/incidents/{incident['incident_id']}/guest-tracking",
+        headers={"X-Guest-Tracking-Token": token},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert set(body) == {
+        "incident_id", "location", "priority", "status", "police_status", "ambulance_status",
+        "hospital_status", "traffic_status", "assigned_hospital_name", "created_at", "updated_at", "timeline",
+    }
+    assert body["incident_id"] == incident["incident_id"]
+    assert body["assigned_hospital_name"] == "Public Hospital Name"
+    assert "name" not in body and "phone" not in body and "email" not in body
+    assert "transcript" not in body and "vehicles" not in body and "injury_reported" not in body
+    assert "latitude" not in body and "longitude" not in body
+    assert "hospital_id" not in body and "reporter_id" not in body and "actor_id" not in str(body)
+    assert "private internal treatment note" not in str(body)
+    assert "private voice transcript" not in str(body)
+    assert "unknown private event" not in str(body)
+    assert token not in str(body)
+    assert all(set(event) == {"timestamp", "event", "message"} for event in body["timeline"])
+    assert any(event["event"] == "HOSPITAL_ACCEPTED" for event in body["timeline"])
+    assert all("private" not in event["message"] for event in body["timeline"])
+
+
+def test_guest_tracking_requires_valid_incident_scoped_token(client):
+    incident_a = create_guest_incident(client, email="guest-a@example.com").json()
+    token_a = tracking_token_from_mock_email(client)
+    incident_b = create_guest_incident(client, email="guest-b@example.com").json()
+
+    endpoint_a = f"/api/incidents/{incident_a['incident_id']}/guest-tracking"
+    endpoint_b = f"/api/incidents/{incident_b['incident_id']}/guest-tracking"
+    assert client.get(endpoint_a).status_code == 404
+    assert client.get(endpoint_a, headers={"X-Guest-Tracking-Token": secrets.token_urlsafe(32)}).status_code == 404
+    assert client.get(f"{endpoint_a}?token={token_a}").status_code == 404
+    assert client.get(endpoint_b, headers={"X-Guest-Tracking-Token": token_a}).status_code == 404
+
+
+def test_expired_guest_tracking_token_is_rejected(client):
+    incident = create_guest_incident(client).json()
+    token = tracking_token_from_mock_email(client)
+    with client.testing_session_factory() as db:
+        credential = db.scalar(select(GuestTrackingCredential).where(
+            GuestTrackingCredential.incident_id == incident["incident_id"]
+        ))
+        credential.expires_at = claim_utc_now() - timedelta(minutes=1)
+        db.commit()
+    response = client.get(
+        f"/api/incidents/{incident['incident_id']}/guest-tracking",
+        headers={"X-Guest-Tracking-Token": token},
+    )
+    assert response.status_code == 404
+
+
+def test_authenticated_reporter_tracking_stays_account_scoped(client):
+    incident = create_incident(client)
+    assert client.get("/api/me/incidents", headers=client.reporter_headers).status_code == 200
+    response = client.get(f"/api/incidents/{incident['incident_id']}/guest-tracking")
+    assert response.status_code == 404
+    with client.testing_session_factory() as db:
+        assert db.scalar(select(GuestTrackingCredential).where(
+            GuestTrackingCredential.incident_id == incident["incident_id"]
+        )) is None
+    message = client.mock_email_service.sent_messages[-1]
+    assert "/track/" not in message.body
 
 
 def test_secure_claim_creates_account_and_exposes_only_response_progress(client):

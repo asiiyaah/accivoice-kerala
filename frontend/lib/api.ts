@@ -4,6 +4,7 @@ import type {
   CreateIncidentRequest,
   Facility,
   FacilityType,
+  GuestTrackingProgress,
   Incident,
   NearbyFacility,
   Priority,
@@ -379,6 +380,21 @@ export async function getIncident(id: string): Promise<Incident> {
   if (USE_MOCK) return mockGetIncident(id);
   if (getActiveRole() === "reporter") return trackIncident(id);
   return normalizeIncident(await request<BackendIncident>(`/api/incidents/${encodeURIComponent(id)}`));
+}
+
+/** Public guest tracking uses its own incident-scoped credential, never a reporter JWT. */
+export async function getGuestTracking(id: string, trackingToken: string): Promise<GuestTrackingProgress> {
+  const progress = await request<GuestTrackingProgress>(
+    `/api/incidents/${encodeURIComponent(id)}/guest-tracking`,
+    { headers: { "X-Guest-Tracking-Token": trackingToken } },
+    { attachSession: false },
+  );
+  return {
+    ...progress,
+    created_at: utc(progress.created_at),
+    updated_at: utc(progress.updated_at),
+    timeline: progress.timeline.map((event) => ({ ...event, timestamp: utc(event.timestamp) })),
+  };
 }
 
 const PRIORITIES: Priority[] = ["CRITICAL", "HIGH", "MEDIUM", "LOW"];

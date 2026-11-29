@@ -5,7 +5,7 @@ import ssl
 from dataclasses import dataclass
 from email.message import EmailMessage
 from typing import Protocol
-from urllib.parse import urlencode
+from urllib.parse import quote, urlencode
 
 from app.config import settings
 
@@ -19,7 +19,8 @@ class OutgoingEmail:
 
 class EmailService(Protocol):
     def send_incident_confirmation(
-        self, *, recipient: str, incident_id: str, status: str, setup_url: str
+        self, *, recipient: str, incident_id: str, status: str, setup_url: str,
+        tracking_url: str | None = None,
     ) -> None: ...
 
     def send_hospital_assignment(
@@ -40,17 +41,28 @@ class MockEmailService:
         self.sent_messages: list[OutgoingEmail] = []
 
     def send_incident_confirmation(
-        self, *, recipient: str, incident_id: str, status: str, setup_url: str
+        self, *, recipient: str, incident_id: str, status: str, setup_url: str,
+        tracking_url: str | None = None,
     ) -> None:
+        body = (
+            "Your accident report has been received.\n\n"
+            f"Incident ID: {incident_id}\nStatus: {status}\n\n"
+        )
+        if tracking_url:
+            body += (
+                "Track this incident securely without creating an account (link expires in 30 days):\n"
+                f"{tracking_url}\n"
+                "Guest tracking shows operational status and a safe timeline; it does not show contact or medical details.\n\n"
+            )
+        if tracking_url:
+            body += f"Optional account setup and incident claim: {setup_url}\n"
+        else:
+            body += f"View this report from your account: {setup_url}\n"
         self.sent_messages.append(
             OutgoingEmail(
                 recipient=recipient,
                 subject=f"AcciVoice report received: {incident_id}",
-                body=(
-                    "Your accident report has been received.\n\n"
-                    f"Incident ID: {incident_id}\nStatus: {status}\n\n"
-                    f"Use this secure link to set up or access tracking: {setup_url}\n"
-                ),
+                body=body,
             )
         )
 
@@ -96,16 +108,27 @@ class SMTPEmailService:
             server.send_message(message)
 
     def send_incident_confirmation(
-        self, *, recipient: str, incident_id: str, status: str, setup_url: str
+        self, *, recipient: str, incident_id: str, status: str, setup_url: str,
+        tracking_url: str | None = None,
     ) -> None:
+        body = (
+            "Your accident report has been received.\n\n"
+            f"Incident ID: {incident_id}\nStatus: {status}\n\n"
+        )
+        if tracking_url:
+            body += (
+                "Track this incident securely without creating an account (link expires in 30 days):\n"
+                f"{tracking_url}\n"
+                "Guest tracking shows operational status and a safe timeline; it does not show contact or medical details.\n\n"
+            )
+        if tracking_url:
+            body += f"Optional account setup and incident claim: {setup_url}\n"
+        else:
+            body += f"View this report from your account: {setup_url}\n"
         self._deliver(
             recipient=recipient,
             subject=f"AcciVoice report received: {incident_id}",
-            body=(
-                "Your accident report has been received.\n\n"
-                f"Incident ID: {incident_id}\nStatus: {status}\n\n"
-                f"Use this secure link to set up or access tracking: {setup_url}\n"
-            ),
+            body=body,
         )
 
     def send_hospital_assignment(
@@ -145,6 +168,12 @@ def incident_setup_url(token: str | None) -> str:
         return f"{settings.public_app_url.rstrip('/')}/login"
     fragment = urlencode({"claim_token": token})
     return f"{settings.public_app_url.rstrip('/')}/create-account#{fragment}"
+
+
+def guest_tracking_url(incident_id: str, token: str) -> str:
+    """Keep the credential in the URL fragment so it is not sent in HTTP requests or referrers."""
+    fragment = urlencode({"token": token})
+    return f"{settings.public_app_url.rstrip('/')}/track/{quote(incident_id)}#{fragment}"
 
 
 def hospital_dashboard_url() -> str:

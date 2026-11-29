@@ -112,7 +112,7 @@ def get_db() -> Generator[Session, None, None]:
 
 def init_db(target_engine: Engine = engine) -> None:
     # Import models before create_all so their tables are registered on Base.
-    from app.models import Hospital, Incident, IncidentClaim, Reporter, User, incident  # noqa: F401
+    from app.models import GuestTrackingCredential, Hospital, Incident, IncidentClaim, Reporter, User, incident  # noqa: F401
 
     Base.metadata.create_all(bind=target_engine)
     # Additive compatibility updates for existing SQLite/PostgreSQL prototypes.

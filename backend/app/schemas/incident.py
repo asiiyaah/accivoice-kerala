@@ -110,3 +110,24 @@ class ReporterIncidentProgress(BaseModel):
     timeline: list[ReporterTimelineEvent]
     created_at: datetime
     updated_at: datetime
+
+
+class GuestTrackingTimelineEvent(BaseModel):
+    timestamp: datetime
+    event: str
+    message: str
+
+
+class GuestIncidentTracking(BaseModel):
+    incident_id: str
+    location: str
+    priority: Priority
+    status: IncidentStatus
+    police_status: PoliceStatus
+    ambulance_status: AmbulanceStatus
+    hospital_status: HospitalStatus
+    traffic_status: TrafficStatus
+    assigned_hospital_name: str | None
+    created_at: datetime
+    updated_at: datetime
+    timeline: list[GuestTrackingTimelineEvent]

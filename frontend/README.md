@@ -109,7 +109,8 @@ All calls go through `lib/api.ts` (incidents), `lib/auth.tsx` (sign-in) and
 | --- | --- |
 | Done speaking / voice correction | `POST /api/analyze` |
 | Submit report | `POST /api/incidents` (`name`, `phone`, `email` required; coordinates optional) |
-| Tracking, My Reports | `GET /api/me/incidents[/{id}]` |
+| Guest live tracking | `GET /api/incidents/{id}/guest-tracking` with `X-Guest-Tracking-Token` |
+| Signed-in tracking, My Reports | `GET /api/me/incidents[/{id}]` |
 | Sign in / register / claim link | `POST /api/auth/login`, `/register`, `/claim` |
 | Police list, overview | `GET /api/incidents` |
 | Police actions, resolve | `PATCH /api/incidents/{id}/response`, `POST …/voice-update`, `POST …/resolve` |
@@ -132,8 +133,13 @@ All calls go through `lib/api.ts` (incidents), `lib/auth.tsx` (sign-in) and
 - The backend gives witnesses a **restricted progress view** (statuses, assigned hospital,
   event codes) — no transcript or contact data. The frontend never asks for more.
 - A report made while signed in with the same email is linked automatically and tracked
-  live. Guests get an email with a claim link (`/create-account#claim_token=…`); until
-  then this device shows its own saved copy, clearly marked **Saved copy**, not live.
+  live. Guest reports receive an email with a secure live-tracking link and a separate,
+  optional account-claim link. The tracking token is in the link fragment, removed from
+  the address bar by `/track/[id]`, kept in memory, and sent in a request header; it is
+  not stored in localStorage. Guests can track live without creating an account. The
+  guest endpoint returns operational status and a safe timeline, not medical/contact data.
+- If the guest opens the incident page on a device without the email token, the page can
+  only show that device's saved copy, clearly marked **Saved copy**, not live.
 - Contact details are required (backend contract). Coordinates come from the device or a
   recognised place — never invented; unknown places still submit.
 - Hospitals never see the witness's contact details.
@@ -173,7 +179,7 @@ hospitals; signed-out visitors are sent to the right sign-in page.
 
 ```text
 app/
-  (citizen)/        witness flow, tracking, sign-in pages (mobile-first, light theme)
+  (citizen)/        witness flow, guest/reporter tracking, sign-in pages (mobile-first, light theme)
   control/          police control room (login + (room) behind police sign-in)
   hospital/         hospital desk (login + (desk) behind hospital sign-in)
   admin/            admin console ((console) behind admin sign-in)

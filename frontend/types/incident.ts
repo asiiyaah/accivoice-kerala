@@ -52,6 +52,22 @@ export interface TimelineEvent {
   code?: string; // backend event code, e.g. "POLICE_STATUS_UPDATED"
 }
 
+/** Restricted status returned only by the guest tracking credential endpoint. */
+export interface GuestTrackingProgress {
+  incident_id: string;
+  location: string;
+  priority: Priority;
+  status: IncidentStatus | string;
+  police_status: PoliceStatus | string;
+  ambulance_status: AmbulanceStatus | string;
+  hospital_status: HospitalStatus | string;
+  traffic_status: TrafficStatus | string;
+  assigned_hospital_name: string | null;
+  created_at: string;
+  updated_at: string;
+  timeline: { timestamp: string; event: string; message: string }[];
+}
+
 /** Shared incident object (matches the backend data contract in README). */
 export interface Incident {
   id: string;

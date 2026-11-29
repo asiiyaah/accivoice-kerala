@@ -15,6 +15,9 @@ export default function Submitted() {
   const router = useRouter();
   const { report, ready } = useReport();
   const { user } = useAuth("reporter");
+  const linkedAccount = Boolean(
+    user?.email && report.contact?.email && user.email.toLowerCase() === report.contact.email.toLowerCase(),
+  );
 
   useEffect(() => {
     if (ready && !report.incidentId) router.replace("/");
@@ -106,7 +109,7 @@ export default function Submitted() {
           href={`/incidents/${report.incidentId}`}
           className="flex items-center justify-center gap-2 rounded-2xl bg-signal py-5 text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.2)]"
         >
-          Track the response <Icon name="arrow" className="h-5 w-5" />
+          {linkedAccount ? "Track the response" : "View report summary"} <Icon name="arrow" className="h-5 w-5" />
         </Link>
         <Link href="/" className="block py-2.5 text-center text-sm font-semibold text-ink-2">
           Back to home
@@ -160,8 +163,8 @@ function TrackingNotice({
         </Link>
       ) : (
         <p className="mt-1 text-ink-2">
-          Open the link in that email to create your account and follow live updates. Until then, this device keeps a copy
-          of your report.
+          Use the secure tracking link in that email to follow live response updates without an account. It shows operational
+          status and a safe timeline only. Creating an account later is optional; the separate account setup link can claim this report.
         </p>
       )}
     </div>

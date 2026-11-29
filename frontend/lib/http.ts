@@ -6,9 +6,13 @@ import { getActiveRole, getToken, writeSession } from "./session";
  * A 401 on an authenticated call signs that role out (expired/invalid token),
  * which sends the user back to their login page.
  */
-export async function request<T>(path: string, init?: RequestInit): Promise<T> {
+export async function request<T>(
+  path: string,
+  init?: RequestInit,
+  options: { attachSession?: boolean } = {},
+): Promise<T> {
   const role = getActiveRole();
-  const token = getToken(role);
+  const token = options.attachSession === false ? null : getToken(role);
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {

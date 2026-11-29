@@ -2,7 +2,7 @@ import hashlib
 import logging
 import secrets
 from datetime import timedelta
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
@@ -19,11 +19,13 @@ from app.schemas.incident import (
     IncidentOut,
     IncidentStatus,
     Priority,
+    GuestIncidentTracking,
     ReporterHospitalSummary,
     ReporterIncidentProgress,
     ReporterTimelineEvent,
 )
-from app.services.email import EmailService, get_email_service, incident_setup_url
+from app.services.email import EmailService, get_email_service, guest_tracking_url, incident_setup_url
+from app.services.guest_tracking import get_guest_tracking_response, issue_tracking_token
 from app.services.reporters import find_or_create_reporter
 from app.services.hospital_service import distance_km, find_nearest_hospital
 from app.services.timeline import add_event
@@ -88,6 +90,7 @@ def create_incident(
             user_id=current_user.id,
         )
         setup_url = incident_setup_url(None)
+        raw_tracking_token = None
     else:
         raw_claim_token = secrets.token_urlsafe(32)
         claim = IncidentClaim(
@@ -97,6 +100,7 @@ def create_incident(
             expires_at=now + timedelta(minutes=settings.reporter_claim_token_expire_minutes),
         )
         setup_url = incident_setup_url(raw_claim_token)
+        raw_tracking_token = issue_tracking_token(db, incident.id)
     claim.incident_id = incident.id
     db.add(claim)
     incident_id = incident.id
@@ -149,6 +153,10 @@ def create_incident(
             incident_id=incident_id,
             status="REPORTED",
             setup_url=setup_url,
+            tracking_url=(
+                guest_tracking_url(incident_id, raw_tracking_token)
+                if raw_tracking_token is not None else None
+            ),
         )
     except Exception:
         # The report is already committed. Avoid logging the email body or claim URL.
@@ -184,6 +192,19 @@ def read_incident(
         # Avoid revealing whether another reporter's incident exists.
         raise HTTPException(status_code=404, detail=f"Incident {incident_id} not found")
     return reporter_progress(incident)
+
+
+@router.get("/{incident_id}/guest-tracking", response_model=GuestIncidentTracking)
+def read_guest_tracking(
+    incident_id: str,
+    x_guest_tracking_token: str | None = Header(default=None, alias="X-Guest-Tracking-Token"),
+    db: Session = Depends(get_db),
+) -> GuestIncidentTracking:
+    progress = get_guest_tracking_response(db, incident_id, x_guest_tracking_token)
+    if progress is None:
+        # Keep missing, invalid, expired, and wrong-incident credentials indistinguishable.
+        raise HTTPException(status_code=404, detail="Guest tracking access is invalid or unavailable")
+    return progress
 
 
 def _is_claimed_by(db: Session, incident_id: str, user_id: int) -> bool:

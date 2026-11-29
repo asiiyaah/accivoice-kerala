@@ -71,6 +71,7 @@ Only `POLICE` can update police and traffic states or resolve incidents. Only th
 | GET | `/api/admin/hospitals/{hospital_id}/users` | ADMIN | List staff assigned to a hospital |
 | PATCH | `/api/admin/users/{user_id}` | ADMIN | Update/deactivate a hospital account |
 | POST | `/api/incidents` | Public; optional reporter token | Submit a guest or signed in incident |
+| GET | `/api/incidents/{id}/guest-tracking` | Public with incident-scoped tracking token | Read safe operational status and public timeline |
 | GET | `/api/me/incidents` | REPORTER | List incidents explicitly claimed by this account |
 | GET | `/api/me/incidents/{id}` | REPORTER | Read progress for one claimed incident |
 | POST | `/api/analyze` | Public | Analyze transcript text; no incident is created |
@@ -92,7 +93,20 @@ $incident = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/incide
   -Body '{"name":"Akhil","phone":"+919876543210","email":"akhil@example.com","transcript":"Bike and car collision near Kakkanad","location":"Kakkanad Junction","latitude":10.0123,"longitude":76.3567,"vehicles":["bike","car"],"injury_reported":true,"road_blocked":true,"priority":"HIGH"}'
 ```
 
-The response contains only incident progress fields and the incident ID. The confirmation email contains the incident ID, current status, and a single use, 256 bit random account claim token. Only its SHA-256 digest is stored. Tokens expire after `REPORTER_CLAIM_TOKEN_EXPIRE_MINUTES` (24 hours by default), are single use, and are sent in a URL fragment so browsers do not send the token in HTTP request paths or referrers.
+The creation response contains safe progress fields and the incident ID, but no credential. The confirmation email has separate links for optional account claiming and guest live tracking. The single use, 256 bit account claim token is stored only as a SHA-256 digest; it expires after `REPORTER_CLAIM_TOKEN_EXPIRE_MINUTES` (24 hours by default).
+
+Guest live tracking uses a separate server-generated 256 bit token. Its SHA-256 digest is stored in `guest_tracking_credentials`, separate from account claim records, and it expires after 30 days. The email link is `/track/{incident_id}#token=…`. The token is deliberately in the URL fragment: browsers do not send fragments in HTTP requests or referrers. The page removes it from the address bar after reading it and keeps it in memory, then sends it in the `X-Guest-Tracking-Token` request header. The API never returns either raw token and does not accept the incident ID alone. Missing, invalid, expired, and wrong-incident tokens all receive the same 404 response.
+
+The emailed tracking link is a bearer credential: anyone who obtains it can read the limited operational view until it expires. Treat it like a private link and do not forward it. The fragment avoids normal HTTP access logs and referrer headers, but the recipient's browser must read it to call the API.
+
+Example tracking request (send the token as a header, never as a query parameter):
+
+```http
+GET /api/incidents/ACC-1001/guest-tracking
+X-Guest-Tracking-Token: <token-from-email-fragment>
+```
+
+The guest tracking endpoint is `GET /api/incidents/{incident_id}/guest-tracking`. It returns the incident ID, location, priority, operational statuses, assigned hospital name, timestamps, and a whitelist of generic public timeline events. It omits reporter contact details, transcript, injury/vehicle details, coordinates, internal notes, actor identity, and database IDs. The email explains that this view is account-free and does not show contact or medical information. Creating an account later remains optional and uses the separate claim link.
 
 After the frontend reads the `claim_token` fragment from the email link, it can create an account with:
 
@@ -105,15 +119,15 @@ Content-Type: application/json
 
 This creates a `REPORTER` User and links the Reporter record. If an account already exists for that email, the reporter must log in with that account and retry the claim request with its Bearer token; the token plus the authenticated account are both required to link it. Claiming only an incident ID or matching contact details is not supported. The returned JWT can then access `/api/me/incidents`.
 
-An authenticated reporter submitting an incident with their own account email is linked immediately. For guest submissions, an existing account with the same email does not gain access until the claim token is used. Repeated guest reports reuse a matching Reporter record where possible, but each incident has its own claim token.
+An authenticated reporter submitting an incident with their own account email is linked immediately and continues to use `/api/me/incidents`. For guest submissions, an existing account with the same email does not gain authenticated access until the claim token is used. Repeated guest reports reuse a matching Reporter record where possible, but every guest incident has separate account-claim and tracking credentials.
 
 ### Reporter progress and privacy
 
-Reporter tracking responses contain only incident ID, location, priority, current status, police/ambulance/hospital/traffic status, event names and timestamps, and incident timestamps. They omit the transcript, reporter contact fields, coordinates, vehicle list, injury flag, and free form timeline messages. No patient name, medical condition, diagnosis, treatment, or medical record fields are included. Police endpoints retain their existing full incident response shape.
+Reporter tracking responses contain only incident ID, location, priority, current status, police/ambulance/hospital/traffic status, event names and timestamps, and incident timestamps. Guest tracking additionally includes the assigned hospital name and generic messages from a fixed safe-event whitelist. Both omit the transcript, reporter contact fields, coordinates, vehicle list, injury flag, and free-form internal timeline messages. No patient name, medical condition, diagnosis, treatment, or medical record fields are included. Police endpoints retain their existing full incident response shape.
 
 ### Confirmation email configuration
 
-`EMAIL_MODE=mock` is the local default. The mock captures reporter confirmations and assigned-hospital alerts in memory for development/tests and does not send external mail or print claim tokens. To deliver real messages, configure `EMAIL_MODE=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, and, when required by the provider, `SMTP_USERNAME` and `SMTP_PASSWORD`; STARTTLS is enabled by default. Configure `PUBLIC_APP_URL` for reporter claim links and the hospital sign-in link. Hospital assignment emails contain the incident ID, reported location, priority, and approximate straight-line distance; they omit reporter contact details and transcript. A hospital must have an email address configured to receive the alert. Provider credentials belong in environment variables, never source control. Email delivery is attempted only after the report and assignment commit; a mail failure is logged without the token and does not undo either record.
+`EMAIL_MODE=mock` is the local default. The mock captures reporter confirmations and assigned-hospital alerts in memory for development/tests; it does not send external mail or log credentials. To deliver real messages, configure `EMAIL_MODE=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, and, when required by the provider, `SMTP_USERNAME` and `SMTP_PASSWORD`; STARTTLS is enabled by default. Configure `PUBLIC_APP_URL` for reporter claim, guest tracking, and hospital sign-in links. The guest email contains the tracking credential only in its emailed fragment link; email delivery errors are logged without tokens. Hospital assignment emails contain the incident ID, reported location, priority, and approximate straight-line distance; they omit reporter contact details and transcript. A hospital must have an email address configured to receive the alert. Provider credentials belong in environment variables, never source control. Email delivery is attempted only after the report and assignment commit; a mail failure does not undo either record.
 
 Register a reporter:
 
