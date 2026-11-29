@@ -52,6 +52,7 @@ interface BackendUser {
   email: string;
   role: "REPORTER" | "POLICE" | "HOSPITAL" | "ADMIN";
   hospital_id?: number | null;
+  hospital_name?: string | null;
   is_active?: boolean;
 }
 interface TokenResponse {
@@ -65,6 +66,7 @@ const toUser = (u: BackendUser): User => ({
   name: u.name,
   email: u.email,
   hospitalId: u.hospital_id != null ? String(u.hospital_id) : undefined,
+  hospitalName: u.hospital_name ?? undefined,
 });
 
 const toSession = (t: TokenResponse): Session => ({ user: toUser(t.user), token: t.access_token });

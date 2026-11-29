@@ -109,14 +109,14 @@ function StaffSection({
     <div className="space-y-5">
       {!USE_MOCK && (
         <p className="rounded-xl bg-white/[0.03] p-3 text-xs text-white/50">
-          The server can&apos;t list existing staff yet, so only accounts created from this browser are shown here.
+          Staff accounts assigned to this hospital are loaded from the backend.
         </p>
       )}
 
       {users === null ? (
         <p className="text-sm text-white/40">Loading…</p>
       ) : users.length === 0 ? (
-        <p className="text-sm text-white/45">No hospital users{USE_MOCK ? "" : " created here"} yet.</p>
+        <p className="text-sm text-white/45">No hospital users yet.</p>
       ) : (
         <ul className="space-y-2">
           {users.map((u) => (

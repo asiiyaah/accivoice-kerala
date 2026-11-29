@@ -76,22 +76,6 @@ function checkName(list: Hospital[], name: string, exceptId?: number) {
     throw new Error("A hospital with this name already exists");
 }
 
-// ---- Live: remember users created here (the backend has no list endpoint yet) -------
-
-const CREATED_USERS_KEY = "accivoice.admin.createdUsers.v1";
-
-function loadCreated(): HospitalUser[] {
-  try {
-    return JSON.parse(localStorage.getItem(CREATED_USERS_KEY) ?? "[]");
-  } catch {
-    return [];
-  }
-}
-function rememberUser(u: HospitalUser) {
-  const list = loadCreated().filter((x) => x.id !== u.id);
-  localStorage.setItem(CREATED_USERS_KEY, JSON.stringify([...list, u]));
-}
-
 interface BackendUser {
   id: number;
   name: string;
@@ -159,9 +143,12 @@ export const adminApi = {
     return list[i];
   },
 
-  /** Users for one hospital. Live: only those created from this browser (no list endpoint). */
+  /** Users for one hospital. */
   async listHospitalUsers(hospital: Hospital): Promise<HospitalUser[]> {
-    if (!USE_MOCK) return loadCreated().filter((u) => u.hospitalId === hospital.id);
+    if (!USE_MOCK) {
+      const users = await request<BackendUser[]>(`/api/admin/hospitals/${hospital.id}/users`);
+      return users.map(toHospitalUser);
+    }
     return (await authApi.listUsers("hospital"))
       .filter((u) => u.hospitalName === hospital.name)
       .map((u) => ({ id: u.id, name: u.name, email: u.email, hospitalId: hospital.id, isActive: u.isActive !== false }));
@@ -177,7 +164,6 @@ export const adminApi = {
           body: JSON.stringify({ name: input.name.trim(), email: input.email.trim().toLowerCase(), password: input.password }),
         }),
       );
-      rememberUser(u);
       return u;
     }
     if (!hospital.active) throw new Error("Cannot create users for an inactive hospital");
@@ -207,7 +193,6 @@ export const adminApi = {
       const u = toHospitalUser(
         await request<BackendUser>(`/api/admin/users/${encodeURIComponent(user.id)}`, { method: "PATCH", body: JSON.stringify(body) }),
       );
-      rememberUser(u);
       return u;
     }
     const u = await authApi.updateStaff(user.id, patch);
