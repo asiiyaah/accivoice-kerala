@@ -117,6 +117,10 @@ const STRINGS = {
     ml: "Wispr Flow കീ അമർത്തിപ്പിടിച്ച് സംസാരിക്കൂ — Mac-ൽ Fn, Windows-ൽ Ctrl + Win (അല്ലെങ്കിൽ Caps Lock). വാക്കുകൾ ഇവിടെ എത്തും.",
   },
   "listen.wisprNo": { en: "No Wispr Flow? Tap the mic below.", ml: "Wispr Flow ഇല്ലേ? താഴെയുള്ള മൈക്കിൽ ടാപ്പ് ചെയ്യൂ." },
+  "listen.wisprNoMic": {
+    en: "No Wispr Flow? Open this page in Chrome or Edge to use the mic, or type.",
+    ml: "Wispr Flow ഇല്ലേ? മൈക്കിനായി ഈ പേജ് Chrome-ലോ Edge-ലോ തുറക്കൂ, അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യൂ.",
+  },
   "listen.wisprOk": { en: "Got it", ml: "ശരി" },
   "home.wispr": { en: "Works with Wispr Flow", ml: "Wispr Flow-ൽ പ്രവർത്തിക്കും" },
   "listen.wisprQ": { en: "Using Wispr Flow?", ml: "Wispr Flow ഉപയോഗിക്കുന്നുണ്ടോ?" },
@@ -143,6 +147,10 @@ const STRINGS = {
   "voice.listening": { en: "Listening — tap to stop", ml: "കേൾക്കുന്നു — നിർത്താൻ ടാപ്പ് ചെയ്യൂ" },
   "voice.start": { en: "Start speaking", ml: "സംസാരിച്ചു തുടങ്ങൂ" },
   "voice.stop": { en: "Stop listening", ml: "കേൾക്കൽ നിർത്തൂ" },
+  "voice.unsupported": {
+    en: "No voice input in this browser — use Wispr Flow, open in Chrome or Edge, or type.",
+    ml: "ഈ ബ്രൗസറിൽ വോയ്‌സ് ഇൻപുട്ട് ഇല്ല — Wispr Flow ഉപയോഗിക്കൂ, Chrome-ലോ Edge-ലോ തുറക്കൂ, അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യൂ.",
+  },
   "voice.denied": { en: "Microphone permission denied", ml: "മൈക്രോഫോൺ അനുമതി ലഭിച്ചില്ല" },
   "voice.retry": { en: "Couldn't hear that — try again", ml: "കേൾക്കാനായില്ല — വീണ്ടും ശ്രമിക്കൂ" },
 

@@ -49,6 +49,13 @@ function getRecognition(): RecognitionCtor | null {
   return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
 }
 
+/** Whether this browser has built-in speech recognition (Chrome, Edge, Safari; not Firefox). */
+export function useSpeechSupported(): boolean {
+  const [ok, setOk] = useState(true);
+  useEffect(() => setOk(getRecognition() !== null), []);
+  return ok;
+}
+
 export default function VoiceButton({
   onTranscript,
   onListeningChange,
@@ -104,10 +111,29 @@ export default function VoiceButton({
     setListening(false);
   }
 
-  if (!supported) return null;
-
   const lg = size === "lg";
   const dark = tone === "dark";
+
+  // Never hide the mic silently: show it greyed out and explain on tap.
+  if (!supported)
+    return (
+      <div className="flex flex-col items-center gap-3">
+        <button
+          type="button"
+          onClick={() => setError(t("voice.unsupported"))}
+          aria-label={t("voice.unsupported")}
+          title={t("voice.unsupported")}
+          className={`relative grid ${lg ? "h-24 w-24" : "h-14 w-14"} place-items-center rounded-full border-2 border-dashed ${
+            dark ? "border-white/25 text-white/35" : "border-ink/25 text-ink-3"
+          }`}
+        >
+          <MicIcon className={`relative ${lg ? "h-10 w-10" : "h-6 w-6"}`} />
+          <span className={`absolute h-0.5 ${lg ? "w-14" : "w-8"} rotate-45 rounded-full ${dark ? "bg-white/40" : "bg-ink/40"}`} aria-hidden />
+        </button>
+        {lg && <span className={`max-w-56 text-center text-sm font-semibold ${dark ? "text-white/60" : "text-ink-2"}`}>{t("voice.unsupported")}</span>}
+        {!lg && error && <span className="sr-only" role="status">{error}</span>}
+      </div>
+    );
 
   return (
     <div className="flex flex-col items-center gap-3">

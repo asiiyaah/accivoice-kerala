@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "@/components/Icon";
 import ReportHeader from "@/components/ReportHeader";
-import VoiceButton, { type VoiceLang } from "@/components/VoiceButton";
+import VoiceButton, { type VoiceLang, useSpeechSupported } from "@/components/VoiceButton";
 import Waveform from "@/components/Waveform";
 import { SignInRequiredError, analyze } from "@/lib/api";
 import { useT } from "@/lib/i18n";
@@ -27,6 +27,7 @@ export default function Listening() {
   const [error, setError] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
   const [wisprHint, setWisprHint] = useState(true);
+  const micSupported = useSpeechSupported();
   const textRef = useRef<HTMLTextAreaElement>(null);
   const baseRef = useRef(""); // text present before the current mic session
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -107,7 +108,7 @@ export default function Listening() {
               <p className="font-display text-base font-bold leading-tight text-white">{t("listen.wisprTitle")}</p>
               <p className="mt-1 text-sm leading-snug text-white/75">{t("listen.wisprHow")}</p>
               <div className="mt-2.5 flex items-center justify-between gap-3">
-                <p className="text-xs text-white/50">{t("listen.wisprNo")}</p>
+                <p className="text-xs text-white/50">{micSupported ? t("listen.wisprNo") : t("listen.wisprNoMic")}</p>
                 <button
                   type="button"
                   onClick={() => {
@@ -165,12 +166,10 @@ export default function Listening() {
             className="mt-5 min-h-44 flex-1 resize-none bg-transparent font-display text-[22px] leading-snug text-white caret-signal outline-none placeholder:text-white/25"
           />
 
-          {!showWisprHint && (
+          {!micSupported && !showWisprHint && (
             <p className="mt-2 flex items-start gap-2 rounded-xl border border-night-line bg-night-2 px-3 py-2.5 text-xs leading-relaxed text-white/55">
               <Icon name="mic" className="mt-px h-3.5 w-3.5 shrink-0 text-hazard" />
-              <span>
-                <b className="text-white/80">{t("listen.wisprQ")}</b> {t("listen.wisprA")}
-              </span>
+              <span>{t("voice.unsupported")}</span>
             </p>
           )}
 
