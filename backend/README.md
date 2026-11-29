@@ -50,6 +50,19 @@ uvicorn app.main:app --reload
 
 Open `http://127.0.0.1:8000/docs` for interactive API documentation. CORS allows the common local development origins on ports 3000 and 5173; configure `CORS_ORIGINS` as a comma-separated list if needed.
 
+## Docker
+
+The default `docker compose up --build` demo starts only the frontend in its existing mock mode and needs no `.env` file. To run the backend with Docker, use the optional `live` profile and provide a root `.env` with `DATABASE_URL` for external Supabase PostgreSQL and `SUPABASE_URL` for Auth as needed. Docker Compose does not create a database. The backend image includes the migrations and required `data/emergency_facilities.json` file. Frontend `NEXT_PUBLIC_*` settings are public build-time configuration; never put database credentials or backend keys in them.
+
+Apply schema migrations separately before starting the application; container startup does not run them:
+
+```bash
+docker compose --profile live run --rm --entrypoint alembic backend upgrade head
+docker compose --profile live up --build
+```
+
+With the `live` profile, the app is available at `http://localhost:3000`, and the API at `http://localhost:8000`. The browser-facing `NEXT_PUBLIC_API_URL` defaults to `http://localhost:8000`. Rebuild the frontend after changing any `NEXT_PUBLIC_*` value because Next.js embeds those values into its production bundle.
+
 ## Authentication and roles
 
 The reporting flow is guest-first: a witness can submit an incident and contact details without creating an account. A Reporter contact record is created or reused, then associated with the Incident. A login account is optional and can be created later from the secure link in the confirmation email. Reporter contact identity and User login identity remain separate; knowing an email, phone number, or incident ID never grants tracking access.

@@ -11,5 +11,5 @@ export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
  * Mock only /api/analyze (useful while the AI endpoint is down but the incident
  * backend is up). Defaults to USE_MOCK.
  */
-export const MOCK_ANALYZE =
-  process.env.NEXT_PUBLIC_MOCK_ANALYZE !== undefined ? process.env.NEXT_PUBLIC_MOCK_ANALYZE === "true" : USE_MOCK;
+const mockAnalyzeSetting = process.env.NEXT_PUBLIC_MOCK_ANALYZE;
+export const MOCK_ANALYZE = mockAnalyzeSetting ? mockAnalyzeSetting === "true" : USE_MOCK;

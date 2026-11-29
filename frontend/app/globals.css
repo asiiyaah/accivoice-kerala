@@ -1,9 +1,12 @@
 @import "tailwindcss";
 
 @theme {
-  --font-sans: var(--font-body), system-ui, sans-serif;
-  --font-display: var(--font-anek), var(--font-body), system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains), ui-monospace, monospace;
+  --font-body: "Manrope", "Aptos", "Segoe UI", system-ui, sans-serif;
+  --font-anek: "Anek Malayalam", "Noto Sans Malayalam", "Kartika", system-ui, sans-serif;
+  --font-jetbrains: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
+  --font-sans: var(--font-body);
+  --font-display: var(--font-anek), var(--font-body);
+  --font-mono: var(--font-jetbrains);
 
   /* Paper & ink — warm, printed-notice feel */
   --color-paper: #f4efe6;

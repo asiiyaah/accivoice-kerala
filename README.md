@@ -681,6 +681,25 @@ Never commit `.env`.
 
 Use `.env.example` instead.
 
+## Run with Docker
+
+From a fresh clone, the demo starts without an `.env` file or private credentials:
+
+```bash
+docker compose up --build
+```
+
+Open `http://localhost:3000` to use the actual AcciVoice application. Docker Compose defaults to the existing browser mock/demo mode, which supports the reporting flow and demo accounts without the backend, Supabase, OpenAI, or Google Maps keys. The map uses the existing OpenStreetMap fallback when no Google key is configured. `.env.example` documents optional configuration; `.env` is not required for demo startup.
+
+Live backend integration remains available through the optional `live` Compose profile. Configure a root `.env` with the external Supabase PostgreSQL `DATABASE_URL`, backend `SUPABASE_URL`, and frontend public Supabase settings, then migrate and start:
+
+```bash
+docker compose --profile live run --rm --entrypoint alembic backend upgrade head
+docker compose --profile live up --build
+```
+
+The frontend uses `NEXT_PUBLIC_API_URL=http://localhost:8000` for browser access to the API. Public `NEXT_PUBLIC_*` values are embedded in the frontend build; database credentials and backend-only keys must remain private. No database container is included.
+
 ## Google Maps (frontend)
 
 The control room and hospital incident maps use Google Maps when `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is configured; otherwise they use OpenStreetMap. To use Google Maps, create a browser API key in Google Cloud, enable **Maps JavaScript API**, restrict the key to the frontend's local and deployed website origins, and add it to `frontend/.env.local`. This key is delivered to browsers, so apply website restrictions and Google Cloud quotas; do not use an unrestricted server credential. Facility assignment and distance calculations still use backend facility data and straight-line distances.
