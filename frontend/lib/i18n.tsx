@@ -220,6 +220,13 @@ const STRINGS = {
   "details.mobileHint": { en: "Responders may call you for directions", ml: "വഴി ചോദിക്കാൻ രക്ഷാപ്രവർത്തകർ വിളിച്ചേക്കാം" },
   "details.email": { en: "Email", ml: "ഇമെയിൽ" },
   "details.emailHint": { en: "We'll send your tracking link here", ml: "ട്രാക്കിംഗ് ലിങ്ക് ഇവിടേക്ക് അയയ്ക്കും" },
+  "details.voiceHint": {
+    en: "In a hurry? Tap the mic in a field and say it — or hold your Wispr Flow key.",
+    ml: "തിരക്കിലാണോ? ഫീൽഡിലെ മൈക്കിൽ ടാപ്പ് ചെയ്ത് പറയൂ — അല്ലെങ്കിൽ Wispr Flow കീ അമർത്തിപ്പിടിക്കൂ.",
+  },
+  "details.sayName": { en: "Say your name", ml: "പേര് പറയൂ" },
+  "details.sayPhone": { en: "Say your mobile number", ml: "മൊബൈൽ നമ്പർ പറയൂ" },
+  "details.sayEmail": { en: "Say your email", ml: "ഇമെയിൽ പറയൂ" },
   "details.required": { en: "required", ml: "നിർബന്ധം" },
   "details.errName": { en: "Enter your name", ml: "പേര് നൽകൂ" },
   "details.errPhone": { en: "Enter your phone number", ml: "ഫോൺ നമ്പർ നൽകൂ" },
