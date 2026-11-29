@@ -66,6 +66,9 @@ export default function GuestIncidentTrackingPage() {
 
   const statusRows: [string, string][] = incident ? [
     [t("svc.incident"), incident.status],
+    ...(incident.verification_status
+      ? ([[t("svc.verification"), `ver.${incident.verification_status}`]] as [string, string][])
+      : []),
     [t("svc.police"), incident.police_status],
     [t("svc.ambulance"), incident.ambulance_status],
     [t("svc.hospital"), incident.hospital_status],
@@ -115,7 +118,7 @@ export default function GuestIncidentTrackingPage() {
               {statusRows.map(([label, value]) => (
                 <div key={label} className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
                   <dt className="text-sm text-ink-2">{label}</dt>
-                  <dd className="text-right text-sm font-bold">{status(value)}</dd>
+                  <dd className="text-right text-sm font-bold">{value.startsWith("ver.") ? t(value as StringKey) : status(value)}</dd>
                 </div>
               ))}
               {incident.assigned_hospital_name && (

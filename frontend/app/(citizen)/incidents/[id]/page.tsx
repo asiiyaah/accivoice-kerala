@@ -72,11 +72,16 @@ export default function IncidentStatus() {
   }
 
   const resolved = incident.status === "RESOLVED";
-  const headline = resolved
-    ? t("track.resolved")
-    : incident.status === "REPORTED"
-      ? t("track.waiting")
-      : t("track.onTheWay");
+  const headline =
+    incident.verification_status === "REJECTED"
+      ? t("track.rejected")
+      : resolved
+        ? t("track.resolved")
+        : incident.verification_status === "PENDING" && incident.status === "REPORTED"
+          ? t("track.checking")
+          : incident.status === "REPORTED"
+            ? t("track.waiting")
+            : t("track.onTheWay");
 
   return (
     <main className="flex flex-1 flex-col gap-6">

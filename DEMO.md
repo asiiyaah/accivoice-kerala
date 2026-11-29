@@ -47,11 +47,14 @@ they are. AcciVoice lets a witness just *speak*, in Malayalam, Manglish or Engli
    **Track**.
 
 **1:15 · Control room responds (35 s)** (control window)
-1. ACC-1024 appears on the board and the map, next to five earlier incidents at
-   different stages. The nearest hospital (City Hospital) was assigned automatically.
-2. Open it. In **Response coordination**, tap **Dispatch police**, then on the Traffic tab,
+1. ACC-1024 appears on the board and the map marked **Unverified**: every report reaches
+   police first. Because an injury was reported, the nearest hospital (City Hospital) already
+   got a **pre-alert**, so medical help doesn't wait.
+2. Open it and tap **Verify report** (a false or duplicate report would be **Rejected**, which
+   withdraws the hospital pre-alert). Then tap **Dispatch police**, and on the Traffic tab,
    **Initiate diversion**.
-3. Switch to the phone: the tracking page updates on its own, with each service and a timeline.
+3. Switch to the phone: "Police are checking your report" has changed, and each service and
+   the timeline update on their own.
 
 **1:50 · Hospital takes the patient (30 s)** (hospital window)
 1. ACC-1024 is waiting. Tap **Accept incident**.

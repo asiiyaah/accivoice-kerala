@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import Icon from "@/components/Icon";
+import { VerificationChip } from "@/components/control/VerificationPanel";
 import { PageHeader, PriorityTag, StatusText } from "@/components/control/ui";
 import { cap, timeAgo } from "@/lib/format";
 import { isActive, useHospitalIncidents, useHospitalName, useNow } from "@/lib/hooks";
@@ -17,7 +18,7 @@ export default function HospitalDashboard() {
   const incoming = mine.filter((i) => isActive(i) && i.hospital_status === "NOTIFIED");
   const accepted = mine.filter((i) => isActive(i) && i.hospital_status === "ACCEPTED");
   const declined = mine.filter((i) => i.hospital_status === "DECLINED");
-  const closed = mine.filter((i) => !isActive(i) && i.hospital_status === "ACCEPTED");
+  const closed = mine.filter((i) => !isActive(i) && (i.hospital_status === "ACCEPTED" || i.hospital_status === "WITHDRAWN"));
 
   return (
     <>
@@ -140,7 +141,13 @@ function Card({
         <div className="p-4">
           <div className="flex items-center justify-between gap-2">
             <span className="font-mono text-sm font-bold text-hazard">{i.id}</span>
-            <PriorityTag priority={i.priority} resolved={resolved} />
+            <span className="flex items-center gap-1.5">
+              {i.verification_status === "PENDING" && <VerificationChip status="PENDING" />}
+              {i.hospital_status === "WITHDRAWN" && (
+                <span className="rounded-md bg-white/10 px-2 py-1 text-[11px] font-bold uppercase tracking-wider text-white/60">Withdrawn</span>
+              )}
+              <PriorityTag priority={i.priority} resolved={resolved} />
+            </span>
           </div>
           <p className="mt-1 font-display text-xl font-bold leading-tight">{i.location}</p>
           <p className="text-xs text-white/50">

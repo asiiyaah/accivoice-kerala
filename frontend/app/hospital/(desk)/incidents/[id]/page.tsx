@@ -7,6 +7,7 @@ import Icon from "@/components/Icon";
 import { STAGES } from "@/components/ServiceTracker";
 import LiveMap from "@/components/control/Map";
 import { ActionButton, Note, Stepper, eta } from "@/components/control/ResponsePanels";
+import { VerificationChip } from "@/components/control/VerificationPanel";
 import { PageHeader, Panel, PriorityTag, StatusText } from "@/components/control/ui";
 import { type AmbulanceAction, USE_MOCK, ambulanceAction, hospitalDecision } from "@/lib/api";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
@@ -66,6 +67,7 @@ export default function HospitalIncident() {
             <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <span className="font-mono text-hazard">{incident.id}</span>
               <PriorityTag priority={incident.priority} resolved={resolved} />
+              <VerificationChip status={incident.verification_status} />
             </span>
           }
           updatedAt={updatedAt}
@@ -78,6 +80,13 @@ export default function HospitalIncident() {
         <span className="mx-2">·</span>reported {clock(incident.created_at)} ({timeAgo(incident.created_at, now)})
       </p>
 
+      {incident.verification_status === "PENDING" && !resolved && (
+        <p className="mt-4 rounded-xl border border-hazard/50 bg-hazard/10 p-3 text-sm text-white/80">
+          <b className="text-hazard">Pre-alert — police are still verifying this report.</b> An injury was reported, so you can
+          get ready now. If police find it false, it will show here as withdrawn.
+        </p>
+      )}
+
       {actionError && (
         <p role="alert" className="mt-4 rounded-xl border border-signal/40 bg-signal/10 p-3 text-sm text-red-200">
           {actionError}
@@ -88,7 +97,11 @@ export default function HospitalIncident() {
         <div className="space-y-6">
           {/* 1 — Hospital decision */}
           <Panel title="1 · Hospital response" right={<StatusText status={status} />}>
-            {resolved ? (
+            {status === "WITHDRAWN" ? (
+              <Note>
+                <b className="text-white">Withdrawn by police.</b> The report was rejected after checking — no action needed.
+              </Note>
+            ) : resolved ? (
               <Note>This incident is resolved.</Note>
             ) : status === "DECLINED" ? (
               <Note>You declined this patient. The control room has been informed.</Note>
