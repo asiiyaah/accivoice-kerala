@@ -1,10 +1,7 @@
-import os
 import hashlib
 import secrets
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
-
-os.environ.setdefault("JWT_SECRET_KEY", "test-only-jwt-secret-do-not-deploy-123456789")
 
 import pytest
 from fastapi.testclient import TestClient
@@ -22,10 +19,12 @@ from app.models.incident import Incident, IncidentEvent
 from app.models.incident_claim import IncidentClaim, utc_now as claim_utc_now
 from app.models.reporter import Reporter
 from app.models.user import User
-from app.services.auth import create_access_token, hash_password
+import app.routes.dependencies as auth_dependencies
+import app.routes.admin as admin_routes
 from app.services.email import MockEmailService, get_email_service
+from jwt.exceptions import InvalidTokenError
 
-TEST_PASSWORD_HASH = hash_password("TestPassword123!")
+TEST_PASSWORD_HASH = "legacy-test-password-hash"
 
 
 @pytest.fixture
@@ -34,9 +33,9 @@ def client(monkeypatch):
     TestingSession = sessionmaker(bind=engine, autoflush=False, expire_on_commit=False)
     Base.metadata.create_all(engine)
     db = TestingSession()
-    reporter = User(name="Test Reporter", email="reporter-fixture@example.com", password_hash=TEST_PASSWORD_HASH, role="REPORTER")
-    police = User(name="Test Officer", email="police-fixture@example.com", password_hash=TEST_PASSWORD_HASH, role="POLICE")
-    admin = User(name="Test Admin", email="admin-fixture@example.com", password_hash=TEST_PASSWORD_HASH, role="ADMIN")
+    reporter = User(name="Test Reporter", email="reporter-fixture@example.com", auth_user_id="test-reporter", password_hash=TEST_PASSWORD_HASH, role="REPORTER")
+    police = User(name="Test Officer", email="police-fixture@example.com", auth_user_id="test-police", password_hash=TEST_PASSWORD_HASH, role="POLICE")
+    admin = User(name="Test Admin", email="admin-fixture@example.com", auth_user_id="test-admin", password_hash=TEST_PASSWORD_HASH, role="ADMIN")
     db.add_all([reporter, police, admin])
     db.commit()
     reporter_id, police_id, admin_id = reporter.id, police.id, admin.id
@@ -49,15 +48,33 @@ def client(monkeypatch):
         finally:
             db.close()
 
+    token_claims = {}
+    def make_token(sub, email):
+        token = secrets.token_urlsafe(24)
+        token_claims[token] = {"sub": sub, "email": email}
+        return token
+    def fake_validate_token(token):
+        try:
+            return token_claims[token]
+        except KeyError as exc:
+            raise InvalidTokenError("Invalid test token") from exc
+
+    monkeypatch.setattr(auth_dependencies, "validate_supabase_access_token", fake_validate_token)
+    monkeypatch.setattr(
+        admin_routes, "create_supabase_auth_user",
+        lambda email, _password, _name: {"id": f"test-hospital:{email}"},
+    )
+
     monkeypatch.setattr(main_module, "init_db", lambda: Base.metadata.create_all(engine))
     main_module.app.dependency_overrides[get_db] = override_get_db
     mock_email_service = MockEmailService()
     main_module.app.dependency_overrides[get_email_service] = lambda: mock_email_service
     with TestClient(main_module.app) as test_client:
         test_client.reporter_id = reporter_id
-        test_client.reporter_headers = {"Authorization": f"Bearer {create_access_token(reporter_id)}"}
-        test_client.police_headers = {"Authorization": f"Bearer {create_access_token(police_id)}"}
-        test_client.admin_headers = {"Authorization": f"Bearer {create_access_token(admin_id)}"}
+        test_client.make_token = make_token
+        test_client.reporter_headers = {"Authorization": f"Bearer {make_token('test-reporter', 'reporter-fixture@example.com')}"}
+        test_client.police_headers = {"Authorization": f"Bearer {make_token('test-police', 'police-fixture@example.com')}"}
+        test_client.admin_headers = {"Authorization": f"Bearer {make_token('test-admin', 'admin-fixture@example.com')}"}
         test_client.testing_session_factory = TestingSession
         test_client.mock_email_service = mock_email_service
         yield test_client
@@ -104,32 +121,28 @@ def tracking_token_from_mock_email(client):
 
 
 def test_reporter_registration_login_current_user_and_password_redaction(client):
-    payload = {"name": "New Reporter", "email": "New.Reporter@example.com", "password": "new-password-123"}
-    registered = client.post("/api/auth/register", json=payload)
+    email = "new.reporter@example.com"
+    headers = {"Authorization": f"Bearer {client.make_token('supabase-reporter', email)}"}
+    registered = client.post("/api/auth/register", headers=headers, json={"name": "New Reporter"})
     assert registered.status_code == 201
     body = registered.json()
-    assert body["token_type"] == "bearer"
-    assert body["user"]["email"] == "new.reporter@example.com"
-    assert body["user"]["role"] == "REPORTER"
-    assert "password_hash" not in body["user"]
-    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    assert body["email"] == "new.reporter@example.com"
+    assert body["role"] == "REPORTER"
+    assert "password_hash" not in body
     current_user = client.get("/api/auth/me", headers=headers)
     assert current_user.status_code == 200
-    assert current_user.json() == body["user"]
+    assert current_user.json() == body
     assert "password_hash" not in current_user.json()
 
-    duplicate = client.post("/api/auth/register", json=payload)
-    assert duplicate.status_code == 409
-    police_escalation = client.post("/api/auth/register", json={**payload, "email": "bad@example.com", "role": "POLICE"})
+    duplicate = client.post("/api/auth/register", headers=headers, json={"name": "New Reporter"})
+    assert duplicate.status_code == 201
+    police_escalation = client.post("/api/auth/register", headers=headers, json={"name": "New Reporter", "role": "POLICE"})
     assert police_escalation.status_code == 422
-
-    login = client.post("/api/auth/login", json={"email": payload["email"], "password": payload["password"]})
-    assert login.status_code == 200
-    assert "password_hash" not in login.json()
-    assert client.post("/api/auth/login", json={"email": payload["email"], "password": "wrong-password"}).status_code == 401
+    assert client.post("/api/auth/login", json={}).status_code == 410
     with client.testing_session_factory() as db:
-        stored = db.scalar(select(User).where(User.email == "new.reporter@example.com"))
-        assert stored.password_hash != payload["password"]
+        stored = db.scalar(select(User).where(User.email == email))
+        assert stored.auth_user_id == "supabase-reporter"
+        assert stored.password_hash is None
 
 
 def test_protected_endpoints_require_token_but_analysis_is_public(client):
@@ -280,20 +293,16 @@ def test_authenticated_reporter_tracking_stays_account_scoped(client):
 def test_secure_claim_creates_account_and_exposes_only_response_progress(client):
     incident = create_guest_incident(client).json()
     token = claim_token_from_mock_email(client)
-    invalid = client.post("/api/auth/claim", json={
-        "claim_token": secrets.token_urlsafe(32), "password": "claimed-password-123",
-    })
-    assert invalid.status_code == 404
-
-    claimed = client.post("/api/auth/claim", json={
-        "claim_token": token, "password": "claimed-password-123",
-    })
+    assert client.post("/api/auth/claim", json={"claim_token": token}).status_code == 401
+    assert client.post("/api/auth/claim/details", json={"claim_token": secrets.token_urlsafe(32)}).status_code == 404
+    headers = {"Authorization": f"Bearer {client.make_token('claimed-reporter', 'guest@example.com')}"}
+    assert client.post("/api/auth/register", headers=headers, json={"name": "Guest Witness"}).status_code == 201
+    claimed = client.post("/api/auth/claim", headers=headers, json={"claim_token": token})
     assert claimed.status_code == 200
     body = claimed.json()
-    assert body["user"]["email"] == "guest@example.com"
-    assert body["user"]["role"] == "REPORTER"
-    assert "password_hash" not in body["user"]
-    headers = {"Authorization": f"Bearer {body['access_token']}"}
+    assert body["email"] == "guest@example.com"
+    assert body["role"] == "REPORTER"
+    assert "password_hash" not in body
 
     items = client.get("/api/me/incidents", headers=headers)
     assert items.status_code == 200
@@ -308,15 +317,13 @@ def test_secure_claim_creates_account_and_exposes_only_response_progress(client)
     assert "email" not in progress and "phone" not in progress
     assert all(set(event) == {"event", "timestamp"} for event in progress["timeline"])
     assert client.get(f"/api/me/incidents/{incident['incident_id']}", headers=headers).json() == progress
-    assert client.post("/api/auth/claim", json={
-        "claim_token": token, "password": "claimed-password-123",
-    }).status_code == 404
+    assert client.post("/api/auth/claim", headers=headers, json={"claim_token": token}).status_code == 404
 
     with client.testing_session_factory() as db:
         reporter = db.get(Reporter, db.get(Incident, incident["incident_id"]).reporter_id)
         claim = db.scalar(select(IncidentClaim).where(IncidentClaim.incident_id == incident["incident_id"]))
-        assert reporter.user_id == body["user"]["id"]
-        assert claim.user_id == body["user"]["id"]
+        assert reporter.user_id == body["id"]
+        assert claim.user_id == body["id"]
         assert claim.claimed_at is not None
 
 
@@ -342,9 +349,9 @@ def test_expired_claim_token_is_rejected(client):
         claim = db.scalar(select(IncidentClaim).where(IncidentClaim.incident_id == incident["incident_id"]))
         claim.expires_at = claim_utc_now() - timedelta(minutes=1)
         db.commit()
-    response = client.post("/api/auth/claim", json={
-        "claim_token": token, "password": "claimed-password-123",
-    })
+    headers = {"Authorization": f"Bearer {client.make_token('expired-claim-user', 'guest@example.com')}"}
+    assert client.post("/api/auth/register", headers=headers, json={"name": "Guest Witness"}).status_code == 201
+    response = client.post("/api/auth/claim", headers=headers, json={"claim_token": token})
     assert response.status_code == 404
 
 
@@ -370,10 +377,8 @@ def test_reporter_owns_incident_and_cannot_manage_responses(client):
     assert progress.json()["incident_id"] == incident["incident_id"]
     assert "transcript" not in progress.json()
     assert client.get("/api/incidents", headers=client.reporter_headers).status_code == 403
-    other_reporter = client.post("/api/auth/register", json={
-        "name": "Other Reporter", "email": "other@example.com", "password": "OtherPassword123!",
-    }).json()
-    other_headers = {"Authorization": f"Bearer {other_reporter['access_token']}"}
+    other_headers = {"Authorization": f"Bearer {client.make_token('other-reporter', 'other@example.com')}"}
+    assert client.post("/api/auth/register", headers=other_headers, json={"name": "Other Reporter"}).status_code == 201
     assert client.get(f"/api/incidents/{incident['incident_id']}", headers=other_headers).status_code == 404
     with client.testing_session_factory() as db:
         stored = db.get(Incident, incident["incident_id"])
