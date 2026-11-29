@@ -10,6 +10,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { USE_MOCK } from "./config";
 import { request } from "./http";
+import { supabaseAuth } from "./supabase-auth";
 import {
   type Role,
   type Session,
@@ -54,12 +55,8 @@ interface BackendUser {
   hospital_id?: number | null;
   hospital_name?: string | null;
   is_active?: boolean;
+  auth_user_id?: string | null;
 }
-interface TokenResponse {
-  access_token: string;
-  user: BackendUser;
-}
-
 const toUser = (u: BackendUser): User => ({
   id: String(u.id),
   role: u.role.toLowerCase() as Role,
@@ -67,9 +64,18 @@ const toUser = (u: BackendUser): User => ({
   email: u.email,
   hospitalId: u.hospital_id != null ? String(u.hospital_id) : undefined,
   hospitalName: u.hospital_name ?? undefined,
+  isActive: u.is_active,
 });
 
-const toSession = (t: TokenResponse): Session => ({ user: toUser(t.user), token: t.access_token });
+const toSession = (user: BackendUser): Session => ({ user: toUser(user) });
+
+async function bootstrapReporter(name: string): Promise<Session> {
+  const user = await request<BackendUser>("/api/auth/register", {
+    method: "POST",
+    body: JSON.stringify({ name }),
+  });
+  return toSession(user);
+}
 
 // ---- Mock accounts (SIMULATED) ---------------------------------------------------------
 
@@ -136,12 +142,25 @@ export const authApi = {
   /** Sign in. `role` restricts which account type this page accepts (omit on the shared /login). */
   async login(email: string, password: string, role?: Role): Promise<Session> {
     if (!USE_MOCK) {
-      const s = toSession(
-        await request<TokenResponse>("/api/auth/login", {
-          method: "POST",
-          body: JSON.stringify({ email: normEmail(email), password }),
-        }),
-      );
+      const identity = await supabaseAuth.signIn(normEmail(email), password);
+      let backendUser: BackendUser;
+      try {
+        backendUser = await request<BackendUser>("/api/auth/me");
+      } catch (err) {
+        if (!(err instanceof Error) || !err.message.includes("Application profile has not been created")) throw err;
+        // Bootstrap is safe for any signed-in identity: the backend always assigns REPORTER,
+        // and refuses to link an existing staff/legacy profile by email alone.
+        const name = identity.user.user_metadata?.name || identity.user.email?.split("@")[0] || "Reporter";
+        try {
+          backendUser = await request<BackendUser>("/api/auth/register", {
+            method: "POST",
+            body: JSON.stringify({ name }),
+          });
+        } catch (bootstrapError) {
+          throw bootstrapError;
+        }
+      }
+      const s = toSession(backendUser);
       checkRole(s.user, role);
       return s;
     }
@@ -157,13 +176,11 @@ export const authApi = {
 
   async register(input: { name: string; email: string; password: string }): Promise<Session> {
     if (input.password.length < MIN_PASSWORD) throw new Error(`Password must be at least ${MIN_PASSWORD} characters.`);
-    if (!USE_MOCK)
-      return toSession(
-        await request<TokenResponse>("/api/auth/register", {
-          method: "POST",
-          body: JSON.stringify({ name: input.name.trim(), email: normEmail(input.email), password: input.password }),
-        }),
-      );
+    if (!USE_MOCK) {
+      const identity = await supabaseAuth.signUp(normEmail(input.email), input.password, input.name.trim());
+      if (!identity) throw new Error("Account created. Confirm your email, then sign in to finish setup.");
+      return bootstrapReporter(input.name.trim() || identity.user.email?.split("@")[0] || "Reporter");
+    }
     await delay(400);
     const users = loadUsers();
     const email = normEmail(input.email);
@@ -181,20 +198,27 @@ export const authApi = {
 
   /**
    * Link a guest report to a reporter account using the emailed claim token.
-   * Signed-in reporters just link; otherwise name + password create the account.
+   * The emailed link supplies the email; Supabase Auth owns account creation.
    */
   async claim(input: { claimToken: string; name?: string; password?: string }): Promise<Session> {
     if (USE_MOCK) throw new Error("Claim links only work with the live backend.");
-    return toSession(
-      await request<TokenResponse>("/api/auth/claim", {
+    if (!(await supabaseAuth.getSession())) {
+      if (!input.password) throw new Error("Sign in with the reporter account for this email before claiming the report.");
+      const details = await request<{ email: string; name: string }>("/api/auth/claim/details", {
         method: "POST",
-        body: JSON.stringify({
-          claim_token: input.claimToken,
-          ...(input.name ? { name: input.name.trim() } : {}),
-          ...(input.password ? { password: input.password } : {}),
-        }),
-      }),
-    );
+        body: JSON.stringify({ claim_token: input.claimToken }),
+      }, { attachSession: false });
+      const identity = await supabaseAuth.signUp(
+        normEmail(details.email), input.password, input.name?.trim() || details.name,
+      );
+      if (!identity) throw new Error("Account created. Confirm your email, then reopen the claim link to finish.");
+      await bootstrapReporter(input.name?.trim() || details.name || "Reporter");
+    }
+    const user = await request<BackendUser>("/api/auth/claim", {
+      method: "POST",
+      body: JSON.stringify({ claim_token: input.claimToken }),
+    });
+    return toSession(user);
   },
 
   /** Admin (mock mode): create a staff account. Live admin uses the admin API. */
@@ -237,26 +261,51 @@ export const authApi = {
 
 // ---- React context --------------------------------------------------------------------
 
-const AuthContext = createContext<{ sessions: Sessions; ready: boolean } | null>(null);
+const AuthContext = createContext<{
+  sessions: Sessions;
+  ready: boolean;
+  setSessions: React.Dispatch<React.SetStateAction<Sessions>>;
+} | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessions, setSessions] = useState<Sessions>({});
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    const sync = () => setSessions(readSessions());
+    let active = true;
+    const syncMock = () => setSessions(readSessions());
+    const refreshLiveProfile = async () => {
+      const identity = await supabaseAuth.getSession();
+      if (!active) return;
+      if (!identity) {
+        setSessions({});
+        setReady(true);
+        return;
+      }
+      try {
+        const profile = await request<BackendUser>("/api/auth/me");
+        if (active) setSessions({ [profile.role.toLowerCase() as Role]: { user: toUser(profile) } });
+      } catch {
+        if (active) setSessions({});
+      }
+      if (active) setReady(true);
+    };
+    const sync = () => USE_MOCK ? syncMock() : window.setTimeout(() => void refreshLiveProfile(), 0);
     sync();
-    setReady(true);
-    const onStorage = (e: StorageEvent) => e.key === SESSION_KEY && sync();
-    window.addEventListener("storage", onStorage); // other tabs
-    window.addEventListener(SESSIONS_CHANGED, sync); // this tab (incl. 401 sign-outs)
+    if (USE_MOCK) setReady(true);
+    const onSessions = () => syncMock();
+    window.addEventListener("storage", onSessions);
+    window.addEventListener(SESSIONS_CHANGED, onSessions);
+    const unsubscribe = USE_MOCK ? () => undefined : supabaseAuth.onChange(sync);
     return () => {
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener(SESSIONS_CHANGED, sync);
+      active = false;
+      window.removeEventListener("storage", onSessions);
+      window.removeEventListener(SESSIONS_CHANGED, onSessions);
+      unsubscribe();
     };
   }, []);
 
-  return <AuthContext.Provider value={{ sessions, ready }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ sessions, ready, setSessions }}>{children}</AuthContext.Provider>;
 }
 
 /** Session for one role, e.g. useAuth("hospital"). */
@@ -264,24 +313,31 @@ export function useAuth(role: Role) {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
   const { sessions, ready } = ctx;
+  const { setSessions } = ctx;
 
   /** Signs in and stores the session under the account's actual role. */
   const login = useCallback(async (email: string, password: string, only?: Role) => {
     const s = await authApi.login(email, password, only);
-    writeSession(s.user.role, s);
+    if (USE_MOCK) writeSession(s.user.role, s);
+    else setSessions({ [s.user.role]: s });
     return s.user;
   }, []);
   const register = useCallback(async (input: { name: string; email: string; password: string }) => {
     const s = await authApi.register(input);
-    writeSession("reporter", s);
+    if (USE_MOCK) writeSession("reporter", s);
+    else setSessions({ reporter: s });
     return s.user;
   }, []);
   const claim = useCallback(async (input: { claimToken: string; name?: string; password?: string }) => {
     const s = await authApi.claim(input);
-    writeSession("reporter", s);
+    if (USE_MOCK) writeSession("reporter", s);
+    else setSessions({ reporter: s });
     return s.user;
   }, []);
-  const logout = useCallback(() => writeSession(role, null), [role]);
+  const logout = useCallback(() => {
+    if (USE_MOCK) writeSession(role, null);
+    else void supabaseAuth.signOut().finally(() => setSessions({}));
+  }, [role]);
 
   return { user: sessions[role]?.user ?? null, ready, login, register, claim, logout };
 }

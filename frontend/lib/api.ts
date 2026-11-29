@@ -32,6 +32,7 @@ import {
 import { MOCK_ANALYZE, USE_MOCK } from "./config";
 import { request } from "./http";
 import { getActiveRole, getToken } from "./session";
+import { supabaseAuth } from "./supabase-auth";
 
 export { MOCK_ANALYZE, USE_MOCK };
 
@@ -173,7 +174,9 @@ export class SignInRequiredError extends Error {
 
 export async function analyze(transcript: string): Promise<AccidentAnalysis> {
   if (MOCK_ANALYZE) return mockAnalyze(transcript);
-  const signedIn = Boolean(getToken("reporter"));
+  const signedIn = USE_MOCK
+    ? Boolean(getToken("reporter"))
+    : Boolean(await supabaseAuth.getAccessToken());
   try {
     const data = await request<Partial<AccidentAnalysis>>("/api/analyze", {
       method: "POST",
@@ -360,7 +363,7 @@ const notLinked = new Set<string>();
 
 async function trackIncident(id: string): Promise<Incident> {
   const snap = loadSnapshots()[id]?.incident;
-  const token = getToken("reporter");
+  const token = USE_MOCK ? getToken("reporter") : await supabaseAuth.getAccessToken();
   if (token && !notLinked.has(`${token}:${id}`)) {
     try {
       const p = await request<BackendProgress>(`/api/me/incidents/${encodeURIComponent(id)}`);

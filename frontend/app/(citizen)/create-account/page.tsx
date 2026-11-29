@@ -59,7 +59,7 @@ export default function CreateAccount() {
           {token
             ? user
               ? `Add this report to your account (${user.email}).`
-              : "Set a password to follow your accident report and any future ones."
+              : "Create an account to follow your accident report and any future ones."
             : "Keep track of every accident you report."}
         </p>
 
@@ -73,7 +73,7 @@ export default function CreateAccount() {
                     <input id="claim-name" value={name} onChange={(e) => setName(e.target.value)} autoComplete="name" className={input} />
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-sm font-bold" htmlFor="claim-password">Password</label>
+                    <label className="mb-1.5 block text-sm font-bold" htmlFor="claim-password">New password</label>
                     <input
                       id="claim-password"
                       type="password"
@@ -96,7 +96,7 @@ export default function CreateAccount() {
                   <Link href="/login" className="font-bold text-ink underline">
                     Sign in
                   </Link>{" "}
-                  then open the email link again.
+                  to the email used on the report, then open the email link again.
                 </p>
               )}
             </form>

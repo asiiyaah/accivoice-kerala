@@ -1,6 +1,5 @@
 /**
- * Per-role sessions (no React). One browser can be signed in as witness, police,
- * hospital and admin at once — each app area uses its own role's session.
+ * Mock-mode role sessions. Live Supabase sessions are owned by the Supabase client.
  */
 
 export type Role = "reporter" | "police" | "hospital" | "admin";
@@ -20,7 +19,7 @@ export interface User {
 
 export interface Session {
   user: User;
-  /** JWT from the backend (live mode only). */
+  /** Only used by mock-mode API fixtures. */
   token?: string;
 }
 
@@ -60,5 +59,9 @@ export function getActiveRole(): Role {
 }
 
 export function getToken(role: Role = activeRole): string | undefined {
+  if (process.env.NEXT_PUBLIC_USE_MOCK === "false") {
+    // The live token is managed by Supabase Auth; never mirror it into role sessions.
+    return undefined;
+  }
   return readSessions()[role]?.token;
 }

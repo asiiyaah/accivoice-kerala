@@ -1,5 +1,6 @@
-import { API_URL } from "./config";
+import { API_URL, USE_MOCK } from "./config";
 import { getActiveRole, getToken, writeSession } from "./session";
+import { supabaseAuth } from "./supabase-auth";
 
 /**
  * Fetch JSON from the backend. Attaches the active role's JWT when present.
@@ -12,7 +13,11 @@ export async function request<T>(
   options: { attachSession?: boolean } = {},
 ): Promise<T> {
   const role = getActiveRole();
-  const token = options.attachSession === false ? null : getToken(role);
+  const token = options.attachSession === false
+    ? null
+    : USE_MOCK
+      ? getToken(role) ?? null
+      : await supabaseAuth.getAccessToken();
   let res: Response;
   try {
     res = await fetch(`${API_URL}${path}`, {
@@ -27,13 +32,17 @@ export async function request<T>(
     throw new Error("Can't reach the server. Check your connection and try again.");
   }
   if (res.status === 401 && token) {
-    writeSession(role, null);
+    if (USE_MOCK) writeSession(role, null);
+    else await supabaseAuth.signOut();
     throw new Error("Your session has expired. Please sign in again.");
   }
   if (!res.ok) {
     const message = await errorMessage(res);
     // An admin deactivated this account (or its hospital): end the session too.
-    if (res.status === 403 && token && /inactive/i.test(message)) writeSession(role, null);
+    if (res.status === 403 && token && /inactive/i.test(message)) {
+      if (USE_MOCK) writeSession(role, null);
+      else await supabaseAuth.signOut();
+    }
     throw new Error(message);
   }
   if (res.status === 204) return undefined as T;
