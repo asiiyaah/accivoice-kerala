@@ -9,7 +9,11 @@ from app.models.user import User
 from app.routes.dependencies import require_admin
 from app.schemas.auth import UserPublic
 from app.schemas.hospital import HospitalCreate, HospitalOut, HospitalUpdate, HospitalUserCreate, HospitalUserUpdate
-from app.services.auth import hash_password
+from app.services.auth import (
+    create_supabase_auth_user,
+    find_confirmed_supabase_user,
+    update_supabase_auth_user,
+)
 
 router = APIRouter(prefix="/api/admin", tags=["administration"])
 
@@ -79,10 +83,14 @@ def create_hospital_user(
     email = payload.email.strip().lower()
     if db.scalar(select(User.id).where(User.email == email)) is not None:
         raise HTTPException(status_code=409, detail="An account with this email already exists")
+    identity = create_supabase_auth_user(email, payload.password, payload.name.strip())
+    auth_user_id = identity.get("id")
+    if not auth_user_id:
+        raise HTTPException(status_code=502, detail="Supabase did not return an account identity")
     user = User(
         name=payload.name.strip(),
         email=email,
-        password_hash=hash_password(payload.password),
+        auth_user_id=auth_user_id,
         role="HOSPITAL",
         hospital_id=hospital.id,
     )
@@ -111,6 +119,38 @@ def list_hospital_users(
     ).all())
 
 
+@router.post("/users/{user_id}/link-identity", response_model=UserPublic)
+def link_existing_staff_identity(
+    user_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+) -> User:
+    """Link an existing staff profile to its verified Supabase identity by exact email."""
+    user = db.get(User, user_id)
+    if user is None or user.role not in {"POLICE", "HOSPITAL", "ADMIN"}:
+        raise HTTPException(status_code=404, detail="Staff account not found")
+    if user.auth_user_id:
+        return user
+    identity = find_confirmed_supabase_user(user.email)
+    if identity is None:
+        raise HTTPException(
+            status_code=404,
+            detail="No email-confirmed Supabase account exists for this staff email",
+        )
+    auth_user_id = identity["id"]
+    existing = db.scalar(select(User).where(User.auth_user_id == auth_user_id))
+    if existing is not None and existing.id != user.id:
+        raise HTTPException(status_code=409, detail="Supabase identity is already linked to another application user")
+    user.auth_user_id = auth_user_id
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Supabase identity is already linked to another application user") from exc
+    db.refresh(user)
+    return user
+
+
 @router.patch("/users/{user_id}", response_model=UserPublic)
 def update_hospital_user(
     user_id: int,
@@ -126,10 +166,19 @@ def update_hospital_user(
         raise HTTPException(status_code=422, detail="Hospital user fields cannot be null")
     if "email" in values:
         values["email"] = values["email"].strip().lower()
+        if db.scalar(select(User.id).where(User.email == values["email"], User.id != user.id)) is not None:
+            raise HTTPException(status_code=409, detail="An account with this email already exists")
     if values.get("name") is not None:
         values["name"] = values["name"].strip()
-    if values.get("password") is not None:
-        values["password_hash"] = hash_password(values.pop("password"))
+    identity_changes: dict[str, object] = {}
+    if "email" in values:
+        identity_changes["email"] = values["email"]
+    if "password" in values:
+        identity_changes["password"] = values.pop("password")
+    if "name" in values:
+        identity_changes["user_metadata"] = {"name": values["name"]}
+    if identity_changes and user.auth_user_id:
+        update_supabase_auth_user(user.auth_user_id, **identity_changes)
     for field, value in values.items():
         setattr(user, field, value)
     try:

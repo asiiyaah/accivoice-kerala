@@ -5,7 +5,7 @@ from sqlalchemy import select
 from app.config import settings
 from app.database import SessionLocal, engine, init_db, verify_postgresql_schema
 from app.models.user import User
-from app.services.auth import hash_password
+from app.services.auth import create_supabase_auth_user, find_confirmed_supabase_user
 
 
 def main() -> None:
@@ -22,12 +22,26 @@ def main() -> None:
         if existing is not None:
             if existing.role != "ADMIN":
                 raise SystemExit("The configured admin email is already used by a non-admin account.")
-            print(f"Admin account already exists: {existing.email}")
+            if existing.auth_user_id:
+                print(f"Admin account already exists: {existing.email}")
+                return
+            identity = find_confirmed_supabase_user(email)
+            if identity is None:
+                identity = create_supabase_auth_user(email, password, settings.admin_name.strip())
+            existing.auth_user_id = identity.get("id")
+            if not existing.auth_user_id:
+                raise SystemExit("Supabase did not return an admin identity.")
+            db.commit()
+            print(f"Linked admin account: {existing.email}")
             return
+        identity = create_supabase_auth_user(email, password, settings.admin_name.strip())
+        auth_user_id = identity.get("id")
+        if not auth_user_id:
+            raise SystemExit("Supabase did not return an admin identity.")
         user = User(
             name=settings.admin_name.strip(),
             email=email,
-            password_hash=hash_password(password),
+            auth_user_id=auth_user_id,
             role="ADMIN",
         )
         db.add(user)

@@ -1,4 +1,7 @@
 from app.models.incident import Incident, IncidentEvent
+from app.models.hospital import Hospital
+from app.models.user import User
+import app.routes.admin as admin_routes
 
 
 from test_incidents import client, main_module  # shared application and database fixture
@@ -28,10 +31,40 @@ def create_hospital_user(client, hospital_id, email="operator@hospital.example")
     })
     assert response.status_code == 201, response.text
     user = response.json()
-    login = client.post("/api/auth/login", json={"email": email, "password": "hospital-password-123"})
-    assert login.status_code == 200, login.text
-    headers = {"Authorization": f"Bearer {login.json()['access_token']}"}
+    assert user["role"] == "HOSPITAL"
+    assert user["email"] == email
+    headers = {"Authorization": f"Bearer {client.make_token(f'test-hospital:{email}', email)}"}
     return user, headers
+
+
+def test_admin_links_existing_staff_to_confirmed_supabase_identity(client, monkeypatch):
+    with client.testing_session_factory() as db:
+        hospital = Hospital(name="Legacy Hospital", address="Kochi", active=True)
+        db.add(hospital)
+        db.flush()
+        staff = User(
+            name="Legacy Operator", email="legacy@hospital.example", password_hash="legacy-hash",
+            role="HOSPITAL", hospital_id=hospital.id, is_active=False,
+        )
+        db.add(staff)
+        db.commit()
+        staff_id, hospital_id = staff.id, hospital.id
+
+    monkeypatch.setattr(
+        admin_routes, "find_confirmed_supabase_user",
+        lambda email: {"id": "verified-supabase-identity"} if email == "legacy@hospital.example" else None,
+    )
+    linked = admin_call(client, "POST", f"/api/admin/users/{staff_id}/link-identity")
+    assert linked.status_code == 200, linked.text
+    assert linked.json()["role"] == "HOSPITAL"
+    assert linked.json()["hospital_id"] == hospital_id
+    assert linked.json()["is_active"] is False
+    with client.testing_session_factory() as db:
+        stored = db.get(User, staff_id)
+        assert stored.auth_user_id == "verified-supabase-identity"
+        assert stored.password_hash == "legacy-hash"
+
+    assert client.post(f"/api/admin/users/{staff_id}/link-identity", headers=client.reporter_headers).status_code == 403
 
 
 def test_admin_hospital_management_and_user_provisioning(client):
@@ -56,17 +89,13 @@ def test_admin_hospital_management_and_user_provisioning(client):
     deactivated = admin_call(client, "PATCH", f"/api/admin/hospitals/{hospital['id']}", json={"active": False})
     assert deactivated.status_code == 200
     assert deactivated.json()["active"] is False
-    assert client.post("/api/auth/login", json={
-        "email": "operator@hospital.example", "password": "hospital-password-123",
-    }).status_code == 403
+    assert client.get("/api/hospital/incidents", headers=headers).status_code == 403
 
 
 def test_only_admin_can_manage_hospitals_and_registration_is_reporter_only(client):
     hospital = create_hospital(client)
-    reporter_user = client.post("/api/auth/register", json={
-        "name": "Reporter", "email": "new-reporter@example.com", "password": "reporter-password-123",
-    }).json()
-    reporter_headers = {"Authorization": f"Bearer {reporter_user['access_token']}"}
+    reporter_headers = {"Authorization": f"Bearer {client.make_token('new-reporter', 'new-reporter@example.com')}"}
+    assert client.post("/api/auth/register", headers=reporter_headers, json={"name": "Reporter"}).status_code == 201
     user, hospital_headers = create_hospital_user(client, hospital["id"])
     assert user["role"] == "HOSPITAL"
 
@@ -74,14 +103,8 @@ def test_only_admin_can_manage_hospitals_and_registration_is_reporter_only(clien
     assert client.post("/api/admin/hospitals", headers=reporter_headers, json=body).status_code == 403
     assert client.post("/api/admin/hospitals", headers=client.police_headers, json=body).status_code == 403
     assert client.post("/api/admin/hospitals", headers=hospital_headers, json=body).status_code == 403
-    assert client.post("/api/auth/register", json={
-        "name": "Escalation", "email": "admin-attempt@example.com", "password": "some-password-123",
-        "role": "ADMIN",
-    }).status_code == 422
-    assert client.post("/api/auth/register", json={
-        "name": "Escalation", "email": "hospital-attempt@example.com", "password": "some-password-123",
-        "role": "HOSPITAL", "hospital_id": hospital["id"],
-    }).status_code == 422
+    assert client.post("/api/auth/register", headers=reporter_headers, json={"name": "Escalation", "role": "ADMIN"}).status_code == 422
+    assert client.post("/api/auth/register", headers=reporter_headers, json={"name": "Escalation", "hospital_id": hospital["id"]}).status_code == 422
 
 
 def test_hospital_incident_isolation_acceptance_and_ambulance_progress(client):
