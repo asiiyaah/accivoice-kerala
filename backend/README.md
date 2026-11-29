@@ -54,7 +54,7 @@ HOSPITAL ── acceptance and ambulance flow ──┘
 ADMIN ───── hospital and hospital-user management
 ```
 
-Incident coordinates are the source for hospital lookup; the location label is stored for display, and the reporter never selects a hospital. The backend finds the nearest active hospital with valid coordinates using approximate straight-line Haversine distance. If coordinates are missing, no eligible hospital exists, or lookup fails, the incident is still saved with `hospital_id=null` and `hospital_status=PENDING`. When assigned, guest-report and reporter-tracking responses include a safe hospital summary and approximate distance, and timeline events record `HOSPITAL_ASSIGNED` and `HOSPITAL_NOTIFIED`. Hospitals can accept or decline; acceptance enables the ordered ambulance states `REQUESTED → DISPATCHED → EN_ROUTE → ARRIVED`. Each transition is recorded with its actor role and ID. Reporter progress shows event names and timestamps only; it omits event messages and incident medical details. A declined hospital remains associated with the incident and visible in its list for future manual follow-up.
+Incident coordinates are the source for hospital lookup; the location label is stored for display, and the reporter never selects a hospital. The backend finds the nearest active hospital with valid coordinates using approximate straight-line Haversine distance. If coordinates are missing, no eligible hospital exists, or lookup fails, the incident is still saved with `hospital_id=null` and `hospital_status=PENDING`. When assigned, guest-report and reporter-tracking responses include a safe hospital summary and approximate distance, and timeline events record assignment and notification. Hospitals can accept or decline; a decline automatically reassigns the incident to the next nearest active hospital that has not already declined it. If none is available, the assignment clears and the incident returns to `PENDING`. Acceptance enables the ordered ambulance states `REQUESTED → DISPATCHED → EN_ROUTE → ARRIVED`. Each transition is recorded with its actor role and ID. Reporter progress shows event names and timestamps only; it omits event messages and incident medical details.
 
 Only `POLICE` can update police and traffic states or resolve incidents. Only the hospital assigned to an incident can accept, decline, or update its ambulance state. Police update routes for hospital and ambulance states return HTTP 403. Hospital users cannot access `/api/admin/*` or incidents assigned to another hospital. `ADMIN` can view the global incident dashboard and manage hospitals and hospital users.
 
@@ -62,17 +62,18 @@ Only `POLICE` can update police and traffic states or resolve incidents. Only th
 | --- | --- | --- | --- |
 | POST | `/api/auth/register` | Public | Create a reporter account and receive a token |
 | POST | `/api/auth/login` | Public | Verify credentials and receive a token |
-| GET | `/api/auth/me` | Authenticated | Return the current user's public profile |
+| GET | `/api/auth/me` | Authenticated | Return public profile, including `hospital_name` for hospital users |
 | POST | `/api/auth/claim` | Public or matching authenticated reporter | Create/link an account from a one time incident claim token |
 | POST | `/api/admin/hospitals` | ADMIN | Create a hospital |
 | GET/PATCH | `/api/admin/hospitals/{hospital_id}` | ADMIN | View or update hospital details and active state |
 | GET | `/api/admin/hospitals` | ADMIN | List hospitals |
 | POST | `/api/admin/hospitals/{hospital_id}/users` | ADMIN | Provision a hospital account |
+| GET | `/api/admin/hospitals/{hospital_id}/users` | ADMIN | List staff assigned to a hospital |
 | PATCH | `/api/admin/users/{user_id}` | ADMIN | Update/deactivate a hospital account |
 | POST | `/api/incidents` | Public; optional reporter token | Submit a guest or signed in incident |
 | GET | `/api/me/incidents` | REPORTER | List incidents explicitly claimed by this account |
 | GET | `/api/me/incidents/{id}` | REPORTER | Read progress for one claimed incident |
-| POST | `/api/analyze` | REPORTER | AI handoff only; no incident is created |
+| POST | `/api/analyze` | Public | Analyze transcript text; no incident is created |
 | GET | `/api/incidents` | POLICE or ADMIN | Response dashboard list |
 | GET | `/api/incidents/{id}` | POLICE/ADMIN or claiming REPORTER | Full responder detail or safe reporter progress |
 | GET | `/api/hospital/incidents` | HOSPITAL | List only incidents assigned to the user's hospital |
@@ -134,7 +135,7 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/api/auth/me -Headers $headers
 
 `REPORTER` users can read incidents explicitly linked through account creation or a valid claim. Guest incident creation does not require a token. `POLICE` users can list/read all incidents and manage police, traffic, voice-update, and resolution workflows. `HOSPITAL` users can access only incidents assigned to their hospital and manage hospital acceptance and ambulance progression. Protected calls without a valid token return 401; authenticated users with the wrong role receive 403. The incident request schema rejects client-supplied `reporter_id`, `hospital_id`, and backend-controlled response fields.
 
-The `/api/analyze` route is protected for reporters. It extracts structured fields from transcript text without creating an incident; speech-to-text remains a client-side responsibility.
+The public `/api/analyze` route extracts structured fields from transcript text without creating an incident. This allows a guest witness to review the analysis before deciding whether to create an account. Speech-to-text remains a client-side responsibility.
 
 For local demos, seed one police account using environment-configured credentials. From `backend` in PowerShell:
 
@@ -183,7 +184,7 @@ Example response:
 }
 ```
 
-The response includes the required citizen UI fields (`transcript`, `location`, `vehicles`, `injury_reported`, `road_blocked`, and `priority`) plus `language`, `missing_fields`, and `uncertain_fields`. An unclear or generic location such as “the junction” is `null`; no location or coordinates are invented. Vehicle values are lowercase. The shared Member 2 contract uses boolean injury and blockage fields, so unreported or uncertain facts remain `false` in those fields; check `missing_fields` and `uncertain_fields` before presenting those values as confirmed denials. The arrays distinguish an explicit denial from an omitted or ambiguous statement without changing the shared booleans.
+The response includes the citizen UI fields (`transcript`, `location`, `vehicles`, `injury_reported`, `road_blocked`, and `priority`) plus `language`, `missing_fields`, and `uncertain_fields`. An unclear or generic location such as “the junction” is `null`; no location or coordinates are invented. Vehicle values are lowercase. Unreported or uncertain facts remain `false` in the boolean fields; use `missing_fields` and `uncertain_fields` to distinguish an explicit denial from omitted or ambiguous information.
 
 Corrections can be appended to the transcript using `Correction from witness:`. Multiple correction blocks are accepted, and later recognized corrections override earlier values. The `transcript` in the response remains the full original input, including correction text.
 
@@ -210,7 +211,7 @@ For clients that keep the extraction result separately, the same endpoint also a
 }
 ```
 
-Only supplied fields are changed. Allowed vehicle values are `bike`, `scooter`, `car`, `bus`, `lorry`, `auto`, `bicycle`, and `pedestrian`; common aliases such as `motorcycle` and `truck` normalize to `bike` and `lorry`. Invalid types, unknown vehicle values, empty corrections, or a mismatched transcript return HTTP 422. The endpoint applies this correction to the supplied analysis without rerunning extraction, preserves the transcript, updates missing/uncertain markers, and recalculates priority. This optional request extension is provisional until Member 2 confirms the frontend will consume it. The existing transcript-only request and appended correction-block flow remain supported.
+Only supplied fields are changed. Allowed vehicle values are `bike`, `scooter`, `car`, `bus`, `lorry`, `auto`, `bicycle`, and `pedestrian`; common aliases such as `motorcycle` and `truck` normalize to `bike` and `lorry`. Invalid types, unknown vehicle values, empty corrections, or a mismatched transcript return HTTP 422. The endpoint applies corrections to the supplied analysis without rerunning extraction, preserves the transcript, updates missing/uncertain markers, and recalculates priority. The transcript-only request and appended correction-block flow remain supported.
 
 This repository currently uses a deterministic mock extractor. It recognizes a small set of English, Manglish, and Malayalam words and patterns; it is not an LLM and should not be treated as broad language understanding. No AI provider, model, or API key has been selected. The mock keeps the route usable for local integration while the team decides whether to add a provider.
 
@@ -232,11 +233,9 @@ Wispr Flow was not available for an end-to-end dictation test in this environmen
 
 ### Citizen and incident handoff
 
-The configured CORS origins include `http://localhost:3000`, and the expected frontend API base URL is `http://localhost:8000`. The frontend should call `POST /api/analyze`, show `missing_fields` and `uncertain_fields` during review, then submit only after witness confirmation to `POST /api/incidents`. Analysis does not persist an incident.
+The Next.js frontend is present in `../frontend`. For local live integration, set `NEXT_PUBLIC_USE_MOCK=false` and `NEXT_PUBLIC_API_URL=http://localhost:8000` in `frontend/.env.local`; set the backend CORS allowlist to include the frontend origin. Guest witnesses can call public `POST /api/analyze` with transcript text, review the returned fields, then submit a confirmed report to `POST /api/incidents`. Analysis does not persist an incident; speech-to-text remains client-side. Incident coordinates are optional, and the backend does not invent a location when coordinates are unavailable.
 
-The current repository's `IncidentCreate` model requires numeric `latitude` and `longitude`, while the earlier team agreement said those fields may be null. The frontend and incident handoff cannot be verified until Member 3 reconciles that contract. In the current code, the corrected analysis can be sent to `POST /api/incidents` when the caller has valid coordinates; do not invent coordinates when they are unavailable.
-
-The frontend source files currently contain no implementation or package manifest, so no frontend-to-backend browser integration has been run. Once Member 2's app is pushed, set `NEXT_PUBLIC_USE_MOCK=false` and `NEXT_PUBLIC_API_URL=http://localhost:8000` as agreed, then run the citizen-side flow and verify CORS in a browser.
+The frontend handles JWT-backed login, registration, role sessions, incident reporting and tracking, hospital response, and admin hospital management. `GET /api/auth/me` returns the assigned hospital's name for hospital users. Admins can retrieve hospital staff from `GET /api/admin/hospitals/{hospital_id}/users`. If a hospital declines, the backend tries the next nearest eligible hospital and returns to `PENDING` when none remain. Browser maps use Google Maps when a restricted `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is configured and OpenStreetMap otherwise. The current extraction service is deterministic text analysis, not an external AI provider.
 
 All JSON status values are uppercase. Invalid fields and status values return HTTP 422. Unknown incident IDs return HTTP 404. Responses include incident timestamps and a chronological `timeline`.
 

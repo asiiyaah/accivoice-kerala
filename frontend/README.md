@@ -36,7 +36,7 @@ lives in the browser's localStorage, and demo accounts are pre-seeded.
 | `NEXT_PUBLIC_USE_MOCK` | `true` | `false` = use the backend for everything |
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend base URL |
 | `NEXT_PUBLIC_MOCK_ANALYZE` | same as `USE_MOCK` | `true` = keyword-based mock for `/api/analyze` only |
-| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | — | Browser key for the incident maps (restrict it to your origins) |
+| `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | unset | Optional browser key for Google Maps; OpenStreetMap is used when unset |
 
 Restart the dev server after changing these.
 
@@ -157,18 +157,17 @@ hospitals; signed-out visitors are sent to the right sign-in page.
 
 ---
 
-## Known gaps (need backend changes)
+## Backend handoff status
 
-1. **Guest analysis:** `POST /api/analyze` requires a signed-in reporter, but reporting is
-   meant to work without an account. The frontend explains this, keeps the witness's
-   words, and offers Sign in / Create account / Call 112.
-2. **No reassignment after a decline:** the incident stays with the declining hospital;
-   police see the decline.
-3. **Hospital name for hospital users:** the user record only has `hospital_id`, so the
-   desk reads the name from its assigned incidents.
-4. **No endpoint to list a hospital's users:** in live mode the admin only sees staff
-   created from that browser.
-5. **Maps:** need `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY`; without it the map panel shows a message.
+- Guest witnesses can use public `POST /api/analyze` before signing in.
+- Declined hospital assignments are automatically offered to the next eligible nearby
+  hospital; when none remain, the incident returns to `PENDING`.
+- `GET /api/auth/me` includes `hospital_name` for hospital users.
+- Admin staff lists load from `GET /api/admin/hospitals/{hospital_id}/users`.
+- Maps use Google Maps when `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is configured and
+  OpenStreetMap otherwise.
+- Keep `VoiceButton.tsx`: it provides browser speech input with the existing
+  `onTranscript` and `onListeningChange` callbacks used by reporting and response flows.
 
 ## Project layout
 
