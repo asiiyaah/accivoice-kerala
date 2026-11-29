@@ -96,6 +96,21 @@ def create_hospital_user(
     return user
 
 
+@router.get("/hospitals/{hospital_id}/users", response_model=list[UserPublic])
+def list_hospital_users(
+    hospital_id: int,
+    db: Session = Depends(get_db),
+    _: User = Depends(require_admin),
+) -> list[User]:
+    if db.get(Hospital, hospital_id) is None:
+        raise HTTPException(status_code=404, detail="Hospital not found")
+    return list(db.scalars(
+        select(User)
+        .where(User.role == "HOSPITAL", User.hospital_id == hospital_id)
+        .order_by(User.name, User.id)
+    ).all())
+
+
 @router.patch("/users/{user_id}", response_model=UserPublic)
 def update_hospital_user(
     user_id: int,

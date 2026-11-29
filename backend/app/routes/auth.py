@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.incident_claim import IncidentClaim
 from app.models.incident import utc_now
+from app.models.hospital import Hospital
 from app.models.reporter import Reporter
 from app.models.user import User
 from app.routes.dependencies import get_current_user, get_optional_user
@@ -16,6 +17,14 @@ from app.schemas.claims import ClaimRequest
 from app.services.auth import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/api/auth", tags=["authentication"])
+
+
+def public_user(db: Session, user: User) -> UserPublic:
+    profile = UserPublic.model_validate(user)
+    if user.role == "HOSPITAL" and user.hospital_id is not None:
+        hospital = db.get(Hospital, user.hospital_id)
+        return profile.model_copy(update={"hospital_name": hospital.name if hospital else None})
+    return profile
 
 
 @router.post("/register", response_model=TokenResponse, status_code=status.HTTP_201_CREATED)
@@ -35,7 +44,7 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)) -> TokenRe
         db.rollback()
         raise HTTPException(status_code=409, detail="An account with this email already exists") from exc
     db.refresh(user)
-    return TokenResponse(access_token=create_access_token(user.id), user=user)
+    return TokenResponse(access_token=create_access_token(user.id), user=public_user(db, user))
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -49,12 +58,12 @@ def login(payload: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse
         )
     if not user.is_active or (user.role == "HOSPITAL" and (user.hospital is None or not user.hospital.active)):
         raise HTTPException(status_code=403, detail="This account is inactive")
-    return TokenResponse(access_token=create_access_token(user.id), user=user)
+    return TokenResponse(access_token=create_access_token(user.id), user=public_user(db, user))
 
 
 @router.get("/me", response_model=UserPublic)
-def current_user(user: User = Depends(get_current_user)) -> User:
-    return user
+def current_user(user: User = Depends(get_current_user), db: Session = Depends(get_db)) -> UserPublic:
+    return public_user(db, user)
 
 
 @router.post("/claim", response_model=TokenResponse)

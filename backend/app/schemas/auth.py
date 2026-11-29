@@ -45,6 +45,7 @@ class UserPublic(BaseModel):
     email: str
     role: Role
     hospital_id: int | None = None
+    hospital_name: str | None = None
     is_active: bool = True
 
 

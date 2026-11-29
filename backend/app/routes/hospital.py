@@ -1,17 +1,22 @@
+import logging
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.database import get_db
 from app.models.hospital import Hospital
-from app.models.incident import Incident
+from app.models.incident import Incident, IncidentEvent
 from app.models.user import User
 from app.routes.dependencies import require_hospital
 from app.schemas.hospital import HospitalAction
 from app.schemas.incident import IncidentOut
+from app.services.email import EmailService, get_email_service
+from app.services.hospital_service import find_nearby_hospitals
 from app.services.timeline import add_event
 
 router = APIRouter(prefix="/api/hospital", tags=["hospital operations"])
+logger = logging.getLogger(__name__)
 
 
 def _hospital_incident(db: Session, user: User, incident_id: str) -> Incident:
@@ -85,9 +90,58 @@ def decline_incident(
     payload: HospitalAction,
     db: Session = Depends(get_db),
     user: User = Depends(require_hospital),
+    email_service: EmailService = Depends(get_email_service),
 ) -> Incident:
     incident = _hospital_incident(db, user, incident_id)
-    return _transition(db, incident, user, "hospital_status", {"NOTIFIED"}, "DECLINED", "HOSPITAL_DECLINED", payload.message)
+    if incident.hospital_status == "DECLINED":
+        return incident
+    if incident.hospital_status != "NOTIFIED":
+        raise HTTPException(status_code=409, detail=f"Cannot decline incident after {incident.hospital_status}")
+
+    declined_hospital_id = user.hospital_id
+    add_event(db, incident, "HOSPITAL_DECLINED", payload.message or "Hospital declined the incident", actor=user)
+    previous_declines = db.execute(
+        select(User.hospital_id)
+        .join(IncidentEvent, IncidentEvent.actor_id == User.id)
+        .where(
+            IncidentEvent.incident_id == incident.id,
+            IncidentEvent.event == "HOSPITAL_DECLINED",
+            IncidentEvent.actor_role == "HOSPITAL",
+        )
+    ).scalars().all()
+    excluded_hospital_ids = set(previous_declines)
+    excluded_hospital_ids.add(declined_hospital_id)
+    next_hospital = None
+    if incident.latitude is not None and incident.longitude is not None:
+        next_hospital = next((
+            candidate for candidate in find_nearby_hospitals(db, incident.latitude, incident.longitude, limit=10000)
+            if candidate.hospital.id not in excluded_hospital_ids
+        ), None)
+
+    if next_hospital is None:
+        incident.hospital_id = None
+        incident.hospital_status = "PENDING"
+        add_event(db, incident, "HOSPITAL_REASSIGNMENT_PENDING", "No other active hospital is available", actor=user)
+    else:
+        incident.hospital_id = next_hospital.hospital.id
+        incident.hospital_status = "NOTIFIED"
+        add_event(db, incident, "HOSPITAL_REASSIGNED", f"Incident reassigned to {next_hospital.hospital.name}", actor=user)
+        add_event(db, incident, "HOSPITAL_NOTIFIED", "Newly assigned hospital notified", actor=user)
+    db.commit()
+
+    if next_hospital is not None and next_hospital.hospital.email:
+        try:
+            email_service.send_hospital_assignment(
+                recipient=next_hospital.hospital.email,
+                incident_id=incident.id,
+                location=incident.location,
+                priority=incident.priority,
+                distance_km=next_hospital.distance_km,
+            )
+        except Exception:
+            # Assignment state is already committed; notification is best-effort.
+            logger.warning("Hospital reassignment email delivery failed for incident %s", incident.id)
+    return incident
 
 
 AMBULANCE_STEPS = {

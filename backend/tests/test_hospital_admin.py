@@ -41,7 +41,11 @@ def test_admin_hospital_management_and_user_provisioning(client):
     assert user["role"] == "HOSPITAL"
     assert user["hospital_id"] == hospital["id"]
     assert "password_hash" not in user
-    assert client.get("/api/auth/me", headers=headers).json()["hospital_id"] == hospital["id"]
+    me = client.get("/api/auth/me", headers=headers).json()
+    assert me["hospital_id"] == hospital["id"]
+    assert me["hospital_name"] == hospital["name"]
+    users = admin_call(client, "GET", f"/api/admin/hospitals/{hospital['id']}/users")
+    assert [listed["id"] for listed in users.json()] == [user["id"]]
 
     disabled_user = admin_call(client, "PATCH", f"/api/admin/users/{user['id']}", json={"is_active": False})
     assert disabled_user.status_code == 200
@@ -197,11 +201,11 @@ def test_hospital_decline_is_timeline_visible_and_rejects_ambulance_actions(clie
         f"/api/hospital/incidents/{incident_id}/decline", headers=headers, json={"message": "Capacity unavailable"}
     )
     assert declined.status_code == 200
-    assert declined.json()["hospital_status"] == "DECLINED"
-    assert declined.json()["timeline"][-1]["event"] == "HOSPITAL_DECLINED"
+    assert declined.json()["hospital_status"] == "PENDING"
+    assert "HOSPITAL_DECLINED" in [event["event"] for event in declined.json()["timeline"]]
     assert client.post(
         f"/api/hospital/incidents/{incident_id}/ambulance/request", headers=headers, json={}
-    ).status_code == 409
+    ).status_code == 404
 
 
 def test_report_with_missing_coordinates_remains_unassigned_and_trackable(client):
