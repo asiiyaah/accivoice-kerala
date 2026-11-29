@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { isEmail } from "@/lib/auth";
+import DistrictSelect from "@/components/admin/DistrictSelect";
+import { isEmail, useAuth } from "@/lib/auth";
+import { districtFor, districtName } from "@/lib/districts";
 import type { Hospital, HospitalInput } from "@/lib/admin";
 
-const EMPTY: HospitalInput = { name: "", phone: null, email: null, address: "", latitude: null, longitude: null, active: true };
+const EMPTY: HospitalInput = { name: "", phone: null, email: null, address: "", latitude: null, longitude: null, active: true, district: null };
 
 /** Create / edit a hospital. Coordinates are what make automatic assignment possible. */
 export default function HospitalForm({
@@ -24,7 +26,10 @@ export default function HospitalForm({
     latitude: initial?.latitude != null ? String(initial.latitude) : "",
     longitude: initial?.longitude != null ? String(initial.longitude) : "",
     active: initial?.active ?? true,
+    district: initial?.district ?? "",
   });
+  const { user } = useAuth("admin");
+  const ownDistrict = user?.district; // district admins are locked to their district
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
@@ -56,6 +61,8 @@ export default function HospitalForm({
         latitude: lat,
         longitude: lng,
         active: f.active,
+        // State admin: chosen district, or derived from the location by the server.
+        district: ownDistrict ?? (f.district || null),
       });
       setSaved(true);
     } catch (err) {
@@ -92,6 +99,32 @@ export default function HospitalForm({
         <Field label="Longitude" error={errors.longitude} hint="Needed for automatic nearest-hospital assignment">
           <input value={f.longitude} onChange={set("longitude")} inputMode="decimal" className={input} placeholder="76.3578" />
         </Field>
+      </div>
+
+      <div className="grid gap-2 md:grid-cols-2 md:items-end">
+        <label className="block">
+          <span className="mb-1.5 block text-xs font-bold text-white/70">District</span>
+          {ownDistrict ? (
+            <input value={`${districtName(ownDistrict)} (your district)`} disabled className={input + " opacity-70"} />
+          ) : (
+            <DistrictSelect
+              value={f.district}
+              onChange={(code) => {
+                setSaved(false);
+                setF((x) => ({ ...x, district: code }));
+              }}
+              allLabel="Automatic — from the location"
+              className="w-full"
+            />
+          )}
+        </label>
+        <p className="text-[11px] text-white/35 md:pb-3">
+          {ownDistrict
+            ? "You can only add and manage hospitals in your district."
+            : !f.district && lat !== null && lng !== null && !errors.latitude && !errors.longitude
+              ? `From the location: ${districtName(districtFor(lat, lng))}.`
+              : "Decides which district admin manages it. Never affects which hospital an emergency goes to."}
+        </p>
       </div>
 
       <label className="flex items-center gap-3 rounded-xl border border-night-line p-3 text-sm">

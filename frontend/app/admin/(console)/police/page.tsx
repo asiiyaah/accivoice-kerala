@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import StateAdminOnly from "@/components/admin/StateAdminOnly";
 import { PageHeader, Panel } from "@/components/control/ui";
 import { type PoliceUser, PoliceAdminUnavailableError, STAFF_MIN_PASSWORD, adminApi } from "@/lib/admin";
 import { isEmail } from "@/lib/auth";
@@ -9,7 +10,15 @@ import { isEmail } from "@/lib/auth";
  * Police officer accounts. There is deliberately no public police sign-up:
  * the admin creates each officer, who then signs in at /control/login.
  */
-export default function PoliceOfficers() {
+export default function PoliceOfficersPage() {
+  return (
+    <StateAdminOnly>
+      <PoliceOfficers />
+    </StateAdminOnly>
+  );
+}
+
+function PoliceOfficers() {
   const [users, setUsers] = useState<PoliceUser[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [unavailable, setUnavailable] = useState(false);

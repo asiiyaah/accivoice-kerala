@@ -3,6 +3,8 @@
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
+import DistrictSelect from "@/components/admin/DistrictSelect";
+import { districtName } from "@/lib/districts";
 import { PageHeader, PriorityTag, ResponseStrip, StatusText } from "@/components/control/ui";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
 import { isActive, useIncidents, useNow } from "@/lib/hooks";
@@ -26,6 +28,8 @@ function IncidentList() {
   const view = (params.get("view") as View) || "active";
   const [priority, setPriority] = useState<Priority | "ALL">("ALL");
   const [q, setQ] = useState("");
+  // Police see every district; this only narrows the view (routing ignores districts).
+  const [district, setDistrict] = useState("");
   const { data, error, updatedAt } = useIncidents();
   const now = useNow(15000);
 
@@ -34,6 +38,7 @@ function IncidentList() {
   const rows = (data ?? [])
     .filter((i) => (view === "all" ? true : view === "active" ? isActive(i) : !isActive(i)))
     .filter((i) => priority === "ALL" || i.priority === priority)
+    .filter((i) => !district || i.district === district)
     .filter((i) => {
       const s = q.trim().toLowerCase();
       return !s || i.location.toLowerCase().includes(s) || i.id.toLowerCase().includes(s);
@@ -70,6 +75,7 @@ function IncidentList() {
             onChange={setPriority}
             options={PRIORITIES.map((p) => [p, p === "ALL" ? "Any priority" : cap(p.toLowerCase())])}
           />
+          <DistrictSelect value={district} onChange={setDistrict} allLabel="All districts" label="Filter by district" className="py-2 text-xs" />
           <label className="flex w-full items-center gap-2 rounded-xl border border-night-line bg-night-2 px-3 py-2 text-sm sm:ml-auto sm:w-auto">
             <span className="sr-only">Search</span>
             <input
@@ -135,6 +141,7 @@ function IncidentList() {
                       <td className="px-4 py-3.5">
                         <p className="font-semibold">{i.location}</p>
                         <p className="text-[11px] text-white/45">
+                          {i.district && <span className="text-sky-300">{districtName(i.district)} · </span>}
                           {i.vehicles.map(cap).join(" + ")}
                           {i.injury_reported && <span className="text-red-300"> · Injury</span>}
                           {i.road_blocked && " · Blocked"}
@@ -235,7 +242,8 @@ function MobileCards({
               </div>
               <p className="mt-1 font-display text-lg font-bold leading-tight">{i.location}</p>
               <p className="text-xs text-white/50">
-                {i.vehicles.map(cap).join(" + ")}
+                {i.district && <span className="text-sky-300">{districtName(i.district)} · </span>}
+                          {i.vehicles.map(cap).join(" + ")}
                 {i.injury_reported && <span className="text-red-300"> · Injury</span>}
                 {i.road_blocked && " · Blocked"}
               </p>

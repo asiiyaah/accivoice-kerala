@@ -11,6 +11,7 @@ import type {
   VoiceUpdateResult,
 } from "@/types/incident";
 import { mockActiveHospitals } from "./admin";
+import { districtFor } from "./districts";
 import { FACILITIES, coordsFor, distanceKm } from "./geo";
 
 const PLACES = [
@@ -123,13 +124,21 @@ function load(): Record<string, Incident> {
   if (typeof window === "undefined") return {};
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return withDistricts(JSON.parse(raw));
   } catch {
     /* fall through to seed */
   }
-  const seeded = seed();
+  const seeded = withDistricts(seed());
   save(seeded);
   return seeded;
+}
+
+/** Like the backend: an incident's district comes from where it happened. */
+function withDistricts(all: Record<string, Incident>): Record<string, Incident> {
+  for (const inc of Object.values(all)) {
+    if (inc.district === undefined) inc.district = districtFor(inc.latitude, inc.longitude);
+  }
+  return all;
 }
 
 function save(all: Record<string, Incident>) {

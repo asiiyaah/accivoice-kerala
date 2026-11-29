@@ -51,7 +51,9 @@ interface BackendUser {
   id: number;
   name: string;
   email: string;
-  role: "REPORTER" | "POLICE" | "HOSPITAL" | "ADMIN";
+  role: "REPORTER" | "POLICE" | "HOSPITAL" | "ADMIN" | "DISTRICT_ADMIN";
+  /** DISTRICT_ADMIN: the district they manage. */
+  district?: string | null;
   hospital_id?: number | null;
   hospital_name?: string | null;
   is_active?: boolean;
@@ -59,7 +61,9 @@ interface BackendUser {
 }
 const toUser = (u: BackendUser): User => ({
   id: String(u.id),
-  role: u.role.toLowerCase() as Role,
+  // State and district admins share the admin area; `district` limits a district admin.
+  role: (u.role === "DISTRICT_ADMIN" ? "admin" : u.role.toLowerCase()) as Role,
+  ...(u.role === "DISTRICT_ADMIN" && u.district ? { district: u.district } : {}),
   name: u.name,
   email: u.email,
   hospitalId: u.hospital_id != null ? String(u.hospital_id) : undefined,
@@ -83,7 +87,7 @@ interface StoredUser extends User {
   password: string;
 }
 
-const USERS_KEY = "accivoice.mock.users.v3";
+const USERS_KEY = "accivoice.mock.users.v4";
 export const DEMO_PASSWORD = "demo1234";
 
 const SEED: StoredUser[] = [
@@ -98,6 +102,15 @@ const SEED: StoredUser[] = [
     hospitalName: "City Hospital",
   },
   { id: "u-admin", role: "admin", name: "System Admin", email: "admin@demo.in", password: DEMO_PASSWORD },
+  // District admin for Ernakulam (mock): manages only Ernakulam hospitals and staff.
+  {
+    id: "u-admin-ekm",
+    role: "admin",
+    name: "Ernakulam District Admin",
+    email: "ekm.admin@demo.in",
+    password: DEMO_PASSWORD,
+    district: "EKM",
+  },
 ];
 
 /** Demo sign-ins shown on login pages — mock mode only (live accounts are seeded/managed). */
@@ -233,7 +246,10 @@ export const authApi = {
   },
 
   /** Admin (mock mode): edit a staff account. */
-  async updateStaff(id: string, patch: { name?: string; email?: string; password?: string; isActive?: boolean }): Promise<User> {
+  async updateStaff(
+    id: string,
+    patch: { name?: string; email?: string; password?: string; isActive?: boolean; district?: string },
+  ): Promise<User> {
     await delay(250);
     const users = loadUsers();
     const i = users.findIndex((u) => u.id === id);
@@ -246,6 +262,7 @@ export const authApi = {
       ...(patch.email !== undefined ? { email: normEmail(patch.email) } : {}),
       ...(patch.password !== undefined ? { password: patch.password } : {}),
       ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}),
+      ...(patch.district !== undefined ? { district: patch.district } : {}),
     };
     saveUsers(users);
     return strip(users[i]);

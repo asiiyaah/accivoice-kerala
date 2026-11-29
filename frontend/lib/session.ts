@@ -15,6 +15,8 @@ export interface User {
   hospitalName?: string;
   /** false = deactivated by an admin. */
   isActive?: boolean;
+  /** Admins: the district they manage (district admin). Absent = state admin (all districts). */
+  district?: string;
 }
 
 export interface Session {

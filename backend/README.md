@@ -76,13 +76,17 @@ Only `POLICE` can update police and traffic states or resolve incidents. Only th
 | GET | `/api/auth/me` | Authenticated | Return public profile, including `hospital_name` for hospital users |
 | POST | `/api/auth/claim/details` | Public with a valid claim token | Return the email/name associated with a one time claim link |
 | POST | `/api/auth/claim` | Matching authenticated reporter | Link a guest report to the reporter application account |
-| POST | `/api/admin/hospitals` | ADMIN | Create a hospital |
-| GET/PATCH | `/api/admin/hospitals/{hospital_id}` | ADMIN | View or update hospital details and active state |
-| GET | `/api/admin/hospitals` | ADMIN | List hospitals |
-| POST | `/api/admin/hospitals/{hospital_id}/users` | ADMIN | Provision a hospital account |
-| GET | `/api/admin/hospitals/{hospital_id}/users` | ADMIN | List staff assigned to a hospital |
-| PATCH | `/api/admin/users/{user_id}` | ADMIN | Update/deactivate a hospital account |
+| POST | `/api/admin/hospitals` | ADMIN, DISTRICT_ADMIN (own district) | Create a hospital |
+| GET/PATCH | `/api/admin/hospitals/{hospital_id}` | ADMIN, DISTRICT_ADMIN (own district) | View or update hospital details and active state |
+| GET | `/api/admin/hospitals?district=EKM` | ADMIN, DISTRICT_ADMIN (own district) | List hospitals |
+| POST | `/api/admin/hospitals/{hospital_id}/users` | ADMIN, DISTRICT_ADMIN (own district) | Provision a hospital account |
+| GET | `/api/admin/hospitals/{hospital_id}/users` | ADMIN, DISTRICT_ADMIN (own district) | List staff assigned to a hospital |
+| PATCH | `/api/admin/users/{user_id}` | ADMIN, DISTRICT_ADMIN (own district) | Update/deactivate a hospital account |
 | POST | `/api/admin/users/{user_id}/link-identity` | ADMIN | Link an existing staff profile to its email-confirmed Supabase identity |
+| GET/POST | `/api/admin/district-admins` | ADMIN | List or create district admins |
+| PATCH | `/api/admin/district-admins/{user_id}` | ADMIN | Rename, move district, reset password, activate/deactivate |
+| GET | `/api/admin/audit-log?district=EKM&limit=100` | ADMIN, DISTRICT_ADMIN (own district) | Administrative changes, newest first |
+| GET | `/api/districts` | Public | Kerala's 14 districts (code, name, headquarters) |
 | POST | `/api/incidents` | Public; optional reporter token | Submit a guest or signed in incident |
 | GET | `/api/incidents/{id}/guest-tracking` | Public with incident-scoped tracking token | Read safe operational status and public timeline |
 | GET | `/api/me/incidents` | REPORTER | List incidents explicitly claimed by this account |
@@ -179,6 +183,27 @@ python -m app.seed_admin
 ```
 
 The seed is safe to repeat: it reports an existing ADMIN and refuses to take over an email assigned to another role. Sign in as ADMIN, create hospitals through `POST /api/admin/hospitals`, then create their users through `POST /api/admin/hospitals/{hospital_id}/users`. The API assigns `role=HOSPITAL` and `hospital_id`; credentials are never configured in source control.
+
+### District administration
+
+Administration is split by district; emergency routing is not.
+
+- **ADMIN** (state level, a few named people) manages everything in every district and is
+  the only role that creates and manages **DISTRICT_ADMIN** accounts.
+- **DISTRICT_ADMIN** manages hospitals and hospital staff in its own district and can view
+  (not act on) that district's incidents. Records in other districts answer 404, and a
+  `district` query parameter can never widen its scope. It cannot dispatch, accept
+  patients, manage police accounts or other district admins.
+- Each hospital and incident has a `district` code (`EKM`, `KKD`, …). Incidents get it from
+  their coordinates (nearest district headquarters — approximate near borders); hospitals
+  take the admin's choice or derive it the same way. **Districts never affect routing:**
+  an incident is always assigned to the nearest eligible hospital, whatever its district.
+- Every administrative change is written to `audit_log` in the same transaction: actor,
+  action, target, district and before/after values. Passwords are recorded only as
+  `"changed"`.
+
+Schema: Alembic revision `0003_district_admin_and_audit` (PostgreSQL); local SQLite is
+upgraded by `init_db`. Both backfill districts for existing hospitals and incidents.
 
 ## API
 
