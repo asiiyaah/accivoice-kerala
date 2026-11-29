@@ -2,6 +2,7 @@ import hashlib
 import secrets
 from datetime import timedelta
 from urllib.parse import parse_qs, urlparse
+from uuid import NAMESPACE_URL, uuid5
 
 import pytest
 from fastapi.testclient import TestClient
@@ -23,6 +24,11 @@ from app.services.email import MockEmailService, get_email_service
 from jwt.exceptions import InvalidTokenError
 
 TEST_PASSWORD_HASH = "legacy-test-password-hash"
+
+
+def hospital_auth_user_id(email: str) -> str:
+    """Return a stable UUID-shaped Supabase identity for a test hospital user."""
+    return str(uuid5(NAMESPACE_URL, f"accivoice-test-hospital:{email.strip().lower()}"))
 
 
 @pytest.fixture
@@ -60,7 +66,7 @@ def client(monkeypatch, postgres_engine):
     monkeypatch.setattr(auth_dependencies, "validate_supabase_access_token", fake_validate_token)
     monkeypatch.setattr(
         admin_routes, "create_supabase_auth_user",
-        lambda email, _password, _name: {"id": f"test-hospital:{email}"},
+        lambda email, _password, _name: {"id": hospital_auth_user_id(email)},
     )
 
     monkeypatch.setattr(main_module, "verify_postgresql_schema", lambda: None)
@@ -70,6 +76,7 @@ def client(monkeypatch, postgres_engine):
     with TestClient(main_module.app) as test_client:
         test_client.reporter_id = reporter_id
         test_client.make_token = make_token
+        test_client.hospital_auth_user_id = hospital_auth_user_id
         test_client.reporter_headers = {"Authorization": f"Bearer {make_token('test-reporter', 'reporter-fixture@example.com')}"}
         test_client.police_headers = {"Authorization": f"Bearer {make_token('test-police', 'police-fixture@example.com')}"}
         test_client.admin_headers = {"Authorization": f"Bearer {make_token('test-admin', 'admin-fixture@example.com')}"}

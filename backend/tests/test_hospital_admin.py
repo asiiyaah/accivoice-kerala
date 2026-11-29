@@ -33,7 +33,7 @@ def create_hospital_user(client, hospital_id, email="operator@hospital.example")
     user = response.json()
     assert user["role"] == "HOSPITAL"
     assert user["email"] == email
-    headers = {"Authorization": f"Bearer {client.make_token(f'test-hospital:{email}', email)}"}
+    headers = {"Authorization": f"Bearer {client.make_token(client.hospital_auth_user_id(email), email)}"}
     return user, headers
 
 
