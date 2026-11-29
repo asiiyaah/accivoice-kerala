@@ -34,12 +34,13 @@ export default function GuestIncidentTrackingPage() {
 
   useEffect(() => {
     if (!tokenReady || !trackingToken) return;
+    const token = trackingToken;
     let active = true;
     let timer: ReturnType<typeof setTimeout>;
 
     async function poll() {
       try {
-        const progress = await getGuestTracking(id, trackingToken);
+        const progress = await getGuestTracking(id, token);
         if (!active) return;
         setIncident(progress);
         setError(null);
