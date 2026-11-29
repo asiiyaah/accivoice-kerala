@@ -182,6 +182,9 @@ function AmbulancePanel({ incident }: PanelProps) {
 function HospitalPanel({ incident }: PanelProps) {
   const s = String(incident.hospital_status);
   const name = incident.selected_hospital ?? incident.hospital?.name;
+  const reassignmentPending = incident.timeline?.some(
+    (event) => event.code === "HOSPITAL_REASSIGNMENT_PENDING",
+  );
   return (
     <div className="space-y-5">
       {s === "DECLINED" ? (
@@ -200,7 +203,9 @@ function HospitalPanel({ incident }: PanelProps) {
         )}
       </p>
       <Note>
-        {s === "NOTIFIED"
+        {reassignmentPending
+          ? "No other active hospital was available after the decline. Follow up with another hospital manually."
+          : s === "NOTIFIED"
           ? "Assigned automatically as the nearest active hospital. Waiting for it to accept or decline."
           : s === "ACCEPTED"
             ? "The hospital has accepted this patient and is coordinating the ambulance."

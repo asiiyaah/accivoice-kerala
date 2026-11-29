@@ -76,8 +76,15 @@ function normalizeIncident(b: BackendIncident): Incident {
   const lastMsg = (code: string, test: (m: string) => boolean) =>
     [...events].reverse().find((e) => e.event === code && test(e.message))?.message;
   const hospitalMsg = lastMsg("HOSPITAL_STATUS_UPDATED", (m) => m.includes(HOSPITAL_SEP));
-  // Automatic assignment logs "Incident assigned to <hospital>".
-  const assigned = lastMsg("HOSPITAL_ASSIGNED", (m) => m.startsWith("Incident assigned to "))?.replace("Incident assigned to ", "");
+  // Assignment events are the authoritative source after a decline. In particular,
+  // a pending event must clear the previously assigned hospital from the UI.
+  const assignment = [...events].reverse().find((e) =>
+    ["HOSPITAL_ASSIGNED", "HOSPITAL_REASSIGNED", "HOSPITAL_REASSIGNMENT_PENDING"].includes(e.event),
+  );
+  const assigned = assignment?.event === "HOSPITAL_REASSIGNMENT_PENDING"
+    ? null
+    : assignment?.message.replace(/^Incident (?:reassigned|assigned) to /, "") ??
+      lastMsg("HOSPITAL_ASSIGNED", (m) => m.startsWith("Incident assigned to "))?.replace("Incident assigned to ", "");
   const ambulanceMsg =
     lastMsg("AMBULANCE_DISPATCHED", (m) => AMBULANCE_DISPATCHED.test(m)) ??
     lastMsg("AMBULANCE_STATUS_UPDATED", (m) => AMBULANCE_DISPATCHED.test(m));
@@ -92,11 +99,11 @@ function normalizeIncident(b: BackendIncident): Incident {
     ...b,
     priority: PRIORITIES.includes(b.priority) ? b.priority : "MEDIUM",
     traffic_status,
-    selected_hospital:
-      b.hospital?.name ??
-      (["NOT_REQUIRED", "DECLINED"].includes(b.hospital_status)
+    selected_hospital: b.hospital?.name ?? (assignment
+      ? assigned
+      : (["NOT_REQUIRED", "DECLINED"].includes(b.hospital_status)
         ? null
-        : (hospitalMsg ? hospitalMsg.split(HOSPITAL_SEP)[0] : assigned) ?? null),
+        : (hospitalMsg ? hospitalMsg.split(HOSPITAL_SEP)[0] : assigned) ?? null)),
     selected_ambulance: ambulanceMsg ? ambulanceMsg.replace(AMBULANCE_DISPATCHED, "") : null,
     timeline,
     created_at: utc(b.created_at),

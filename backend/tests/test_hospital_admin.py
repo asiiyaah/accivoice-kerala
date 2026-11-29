@@ -202,10 +202,48 @@ def test_hospital_decline_is_timeline_visible_and_rejects_ambulance_actions(clie
     )
     assert declined.status_code == 200
     assert declined.json()["hospital_status"] == "PENDING"
-    assert "HOSPITAL_DECLINED" in [event["event"] for event in declined.json()["timeline"]]
+    events = [event["event"] for event in declined.json()["timeline"]]
+    assert "HOSPITAL_DECLINED" in events
+    assert events[-1] == "HOSPITAL_REASSIGNMENT_PENDING"
     assert client.post(
         f"/api/hospital/incidents/{incident_id}/ambulance/request", headers=headers, json={}
     ).status_code == 404
+
+
+def test_hospital_decline_reassigns_to_nearest_other_active_hospital(client):
+    original = create_hospital(client, "Original Hospital", 10.0123, 76.3567)
+    alternative = create_hospital(client, "Alternative Hospital", 10.02, 76.36)
+    inactive = create_hospital(client, "Inactive Hospital", 10.0124, 76.3568)
+    assert admin_call(
+        client, "PATCH", f"/api/admin/hospitals/{inactive['id']}", json={"active": False}
+    ).json()["active"] is False
+    _, original_headers = create_hospital_user(client, original["id"], "original@hospital.example")
+    _, alternative_headers = create_hospital_user(client, alternative["id"], "alternative@hospital.example")
+
+    report = client.post("/api/incidents", json={
+        "name": "Witness", "phone": "+15555550123", "email": "reassign@example.com",
+        "location": "Kakkanad Junction", "latitude": 10.0123, "longitude": 76.3567,
+        "transcript": "Rider has private medical details",
+    })
+    assert report.status_code == 201, report.text
+    incident_id = report.json()["incident_id"]
+    assert report.json()["hospital"]["id"] == original["id"]
+
+    declined = client.post(
+        f"/api/hospital/incidents/{incident_id}/decline",
+        headers=original_headers,
+        json={"message": "Capacity unavailable"},
+    )
+    assert declined.status_code == 200, declined.text
+    assert declined.json()["hospital_status"] == "NOTIFIED"
+    events = declined.json()["timeline"]
+    assert [event["event"] for event in events][-3:] == [
+        "HOSPITAL_DECLINED", "HOSPITAL_REASSIGNED", "HOSPITAL_NOTIFIED",
+    ]
+    assert "Alternative Hospital" in events[-2]["message"]
+    assert "private medical details" not in str(events[-2:])
+    assert client.get(f"/api/hospital/incidents/{incident_id}", headers=original_headers).status_code == 404
+    assert client.get(f"/api/hospital/incidents/{incident_id}", headers=alternative_headers).status_code == 200
 
 
 def test_report_with_missing_coordinates_remains_unassigned_and_trackable(client):

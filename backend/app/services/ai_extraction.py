@@ -125,7 +125,7 @@ def _extract_location(text: str) -> str | None:
             )
             if match:
                 landmark = match.group("near")
-                suffix = " ജംഗ്ഷൻ" if landmark and "ജംഗ്ഷൻ" in landmark else " സിഗ്നൽ" if landmark and "സിഗ്നൽ" in landmark else ""
+                suffix = " ജംഗ്ഷൻ" if landmark and landmark.startswith("ജംഗ്ഷ") else " സിഗ്നൽ" if landmark and landmark.startswith("സിഗ്നല") else ""
                 return f"{alias}{suffix}"
 
     # Manglish: Kakkanad junctioninte aduthu -> Kakkanad Junction.
@@ -236,6 +236,7 @@ def extract_accident_information(transcript: str) -> dict[str, object]:
     for correction in corrections:
         replacement = _corrected_phrase(correction)
         corrected_vehicle_override = False
+        corrected_location_override = False
         if replacement:
             corrected, rejected = replacement
             corrected_vehicles = _extract_vehicles(corrected)
@@ -255,8 +256,9 @@ def extract_accident_information(transcript: str) -> dict[str, object]:
             else:
                 location = corrected or None
                 uncertain_fields.discard("location")
+                corrected_location_override = True
 
-        correction_location = _extract_location(correction)
+        correction_location = None if corrected_location_override else _extract_location(correction)
         if correction_location:
             location = correction_location
             uncertain_fields.discard("location")

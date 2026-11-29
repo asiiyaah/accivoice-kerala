@@ -38,6 +38,20 @@ def test_incomplete_report_keeps_unknowns_visible():
     assert set(data["missing_fields"]) == {"location", "vehicles", "injury_reported", "road_blocked"}
 
 
+@pytest.mark.parametrize(
+    ("transcript", "location"),
+    [
+        ("Accident at Kakkanad junctionil.", "Kakkanad Junction"),
+        ("Edappally signal-il accident.", "Edappally Signal"),
+        ("Vyttila accident.", "Vyttila"),
+        ("Accident near Thevara.", "Thevara"),
+        ("കാക്കനാട് ജംഗ്ഷനടുത്ത് അപകടം.", "കാക്കനാട് ജംഗ്ഷൻ"),
+    ],
+)
+def test_kerala_place_and_landmark_variants(transcript, location):
+    assert extract_accident_information(transcript)["location"] == location
+
+
 def test_explicit_no_injury_and_no_location():
     data = extract_accident_information("Car accident near Ernakulam. Nobody is injured.")
     assert data["location"] == "Ernakulam"
