@@ -10,6 +10,13 @@ import { useAuth } from "@/lib/auth";
 import { LanguageToggle, useT } from "@/lib/i18n";
 import { useReport } from "@/lib/report-store";
 
+/** Staff consoles; each sends signed-out visitors to its own sign-in, then back. */
+const STAFF = [
+  { href: "/control", icon: "police", label: "home.staffPolice" },
+  { href: "/hospital", icon: "hospital", label: "home.staffHospital" },
+  { href: "/admin", icon: "console", label: "home.staffAdmin" },
+] as const;
+
 const HOW = [
   { n: "01", t: "home.how1t", d: "home.how1d" },
   { n: "02", t: "home.how2t", d: "home.how2d" },
@@ -43,7 +50,7 @@ export default function Home() {
           <LanguageToggle />
           <Link
             href={user?.role === "reporter" ? "/reporter" : "/reporter/login"}
-            className="rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white"
+            className="whitespace-nowrap rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white"
           >
             {user?.role === "reporter" ? t("common.myReports") : t("common.signIn")}
           </Link>
@@ -126,6 +133,24 @@ export default function Home() {
           </span>
         </span>
       </a>
+
+      <footer className="mt-6 border-t border-line pt-4 pb-1" aria-labelledby="staff-title">
+        <p id="staff-title" className="text-xs font-bold text-ink-2">
+          {t("home.staffTitle")} <span className="font-medium text-ink-3">· {t("home.staffSub")}</span>
+        </p>
+        <nav className="mt-2.5 grid grid-cols-3 gap-2">
+          {STAFF.map((s) => (
+            <Link
+              key={s.href}
+              href={s.href}
+              className="flex items-center justify-center gap-1.5 rounded-xl border border-line bg-card px-2 py-2.5 text-sm font-bold text-ink-2 transition hover:border-ink/40 hover:text-ink"
+            >
+              <Icon name={s.icon} className="hidden h-4 w-4 shrink-0 min-[360px]:block" />
+              <span className="truncate">{t(s.label)}</span>
+            </Link>
+          ))}
+        </nav>
+      </footer>
     </main>
   );
 }

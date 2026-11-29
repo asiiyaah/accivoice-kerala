@@ -17,6 +17,8 @@ and hospital respond, and the admin manages who can sign in.
 
 ### Demo sign-ins (mock mode only)
 
+From the home page, the **Police · Hospital · Admin** links at the bottom open each console's sign-in.
+
 All passwords are `demo1234`.
 
 | Role | Email | Signs in at | Sees |

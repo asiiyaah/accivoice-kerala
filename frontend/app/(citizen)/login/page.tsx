@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import AuthForm from "@/components/AuthForm";
 import ReportHeader from "@/components/ReportHeader";
 import { useT } from "@/lib/i18n";
-import { ROLE_HOME, type Role } from "@/lib/auth";
+import { DEMO_ACCOUNTS, ROLE_HOME, type Role } from "@/lib/auth";
 
 /** Same-site return path the role may open; otherwise the role's home. */
 function safeNext(next: string | null, role: Role): string {
@@ -39,6 +39,7 @@ function Login() {
         <div className="mt-6 rounded-3xl border border-line bg-card p-5">
           <AuthForm
             initialEmail={params.get("email") ?? ""}
+            demoEmail={next?.startsWith("/admin") ? DEMO_ACCOUNTS.admin : undefined}
             onDone={(u) => router.replace(safeNext(next, u.role))}
           />
         </div>

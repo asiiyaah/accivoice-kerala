@@ -56,6 +56,11 @@ const STRINGS = {
   "home.how2d": { en: "Confirm what we understood", ml: "ഞങ്ങൾ മനസ്സിലാക്കിയത് ഉറപ്പാക്കൂ" },
   "home.how3t": { en: "Help moves", ml: "സഹായം എത്തുന്നു" },
   "home.how3d": { en: "Police, ambulance, hospital", ml: "പോലീസ്, ആംബുലൻസ്, ആശുപത്രി" },
+  "home.staffTitle": { en: "For emergency services", ml: "അടിയന്തര സേവനങ്ങൾക്ക്" },
+  "home.staffSub": { en: "Sign in to your console", ml: "നിങ്ങളുടെ കൺസോളിൽ ലോഗിൻ ചെയ്യൂ" },
+  "home.staffPolice": { en: "Police", ml: "പോലീസ്" },
+  "home.staffHospital": { en: "Hospital", ml: "ആശുപത്രി" },
+  "home.staffAdmin": { en: "Admin", ml: "അഡ്മിൻ" },
   "home.yourReport": { en: "Your report", ml: "നിങ്ങളുടെ റിപ്പോർട്ട്" },
   "home.track": { en: "Track", ml: "ട്രാക്ക് ചെയ്യൂ" },
 
