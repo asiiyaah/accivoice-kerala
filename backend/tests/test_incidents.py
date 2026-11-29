@@ -234,7 +234,8 @@ def test_guest_tracking_returns_only_safe_operational_fields_and_timeline(client
     body = response.json()
     assert set(body) == {
         "incident_id", "location", "priority", "status", "police_status", "ambulance_status",
-        "hospital_status", "traffic_status", "assigned_hospital_name", "created_at", "updated_at", "timeline",
+        "hospital_status", "traffic_status", "verification_status", "assigned_hospital_name",
+        "created_at", "updated_at", "timeline",
     }
     assert body["incident_id"] == incident["incident_id"]
     assert body["assigned_hospital_name"] == "Public Hospital Name"

@@ -9,7 +9,9 @@ Priority = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
 IncidentStatus = Literal["REPORTED", "CONFIRMED", "RESPONDING", "RESOLVED"]
 PoliceStatus = Literal["PENDING", "DISPATCHED", "ARRIVED"]
 AmbulanceStatus = Literal["NOT_REQUIRED", "REQUESTED", "DISPATCHED", "EN_ROUTE", "ARRIVED"]
-HospitalStatus = Literal["PENDING", "NOT_REQUIRED", "NOTIFIED", "ACCEPTED", "DECLINED"]
+HospitalStatus = Literal["PENDING", "NOT_REQUIRED", "NOTIFIED", "ACCEPTED", "DECLINED", "WITHDRAWN"]
+VerificationStatus = Literal["PENDING", "VERIFIED", "REJECTED"]
+RejectReason = Literal["FALSE_REPORT", "DUPLICATE", "OTHER"]
 TrafficStatus = Literal["NORMAL", "BLOCKED", "DIVERSION_INITIATED"]
 UTCDateTime = Annotated[datetime, AfterValidator(as_utc)]
 
@@ -80,6 +82,7 @@ class IncidentOut(BaseModel):
     ambulance_status: AmbulanceStatus
     hospital_status: HospitalStatus
     traffic_status: TrafficStatus
+    verification_status: VerificationStatus = "PENDING"
     district: str | None = None
     created_at: UTCDateTime
     updated_at: UTCDateTime
@@ -110,6 +113,7 @@ class ReporterIncidentProgress(BaseModel):
     hospital_status: HospitalStatus
     hospital: ReporterHospitalSummary | None = None
     traffic_status: TrafficStatus
+    verification_status: VerificationStatus = "PENDING"
     timeline: list[ReporterTimelineEvent]
     created_at: UTCDateTime
     updated_at: UTCDateTime
@@ -130,7 +134,14 @@ class GuestIncidentTracking(BaseModel):
     ambulance_status: AmbulanceStatus
     hospital_status: HospitalStatus
     traffic_status: TrafficStatus
+    verification_status: VerificationStatus = "PENDING"
     assigned_hospital_name: str | None
     created_at: UTCDateTime
     updated_at: UTCDateTime
     timeline: list[GuestTrackingTimelineEvent]
+
+
+class RejectReport(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reason: RejectReason
+    note: str | None = Field(default=None, max_length=500)

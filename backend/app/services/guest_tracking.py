@@ -32,6 +32,9 @@ PUBLIC_TIMELINE_EVENTS = {
     "HOSPITAL_REASSIGNED": ("HOSPITAL_REASSIGNED", "The incident was reassigned to another hospital"),
     "HOSPITAL_REASSIGNMENT_PENDING": ("HOSPITAL_REASSIGNMENT_PENDING", "Finding another available hospital"),
     "HOSPITAL_STATUS_UPDATED": ("HOSPITAL_UPDATED", "Hospital response status updated"),
+    "POLICE_VERIFIED": ("POLICE_VERIFIED", "Police verified the report"),
+    "REPORT_REJECTED": ("CLOSED", "Report closed by police"),
+    "HOSPITAL_WITHDRAWN": ("HOSPITAL_WITHDRAWN", "Hospital alert withdrawn by police"),
 }
 
 
@@ -88,6 +91,7 @@ def get_guest_tracking_response(
         ambulance_status=incident.ambulance_status,
         hospital_status=incident.hospital_status,
         traffic_status=incident.traffic_status,
+        verification_status=incident.verification_status,
         assigned_hospital_name=incident.hospital.name if incident.hospital else None,
         created_at=incident.created_at,
         updated_at=incident.updated_at,

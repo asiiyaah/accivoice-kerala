@@ -26,6 +26,9 @@ class Incident(Base):
     ambulance_status: Mapped[str] = mapped_column(String(24), default="NOT_REQUIRED")
     hospital_status: Mapped[str] = mapped_column(String(24), default="PENDING")
     traffic_status: Mapped[str] = mapped_column(String(24), default="NORMAL")
+    # Police verify every report first. PENDING → VERIFIED (or REJECTED: false/duplicate).
+    # Injury reports pre-alert the nearest hospital while still PENDING.
+    verification_status: Mapped[str] = mapped_column(String(16), default="PENDING", server_default="PENDING", index=True)
     hospital_id: Mapped[int | None] = mapped_column(ForeignKey("hospitals.id"), nullable=True, index=True)
     # District where the accident happened (nearest district HQ to the coordinates).
     # For district-scoped viewing and reporting only — never for routing.
