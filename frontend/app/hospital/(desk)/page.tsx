@@ -4,49 +4,43 @@ import Link from "next/link";
 import Icon from "@/components/Icon";
 import { PageHeader, PriorityTag, StatusText } from "@/components/control/ui";
 import { cap, timeAgo } from "@/lib/format";
-import { distanceKm } from "@/lib/geo";
-import { isActive, useIncidents, useMyHospital, useNow } from "@/lib/hooks";
+import { isActive, useHospitalIncidents, useHospitalName, useNow } from "@/lib/hooks";
 import type { Incident } from "@/types/incident";
 
-/** How far to look for unassigned injury reports. */
-const NEARBY_KM = 15;
-
 export default function HospitalDashboard() {
-  const { data, error, updatedAt } = useIncidents();
-  const { name, point } = useMyHospital();
+  const { data, error, updatedAt } = useHospitalIncidents();
+  const name = useHospitalName(data);
   const now = useNow(15000);
 
-  const all = data ?? [];
-  const mine = all.filter((i) => i.selected_hospital === name && i.hospital_status !== "NOT_REQUIRED");
+  // The backend only returns incidents assigned to this hospital.
+  const mine = data ?? [];
   const incoming = mine.filter((i) => isActive(i) && i.hospital_status === "NOTIFIED");
   const accepted = mine.filter((i) => isActive(i) && i.hospital_status === "ACCEPTED");
-  const closed = mine.filter((i) => !isActive(i));
-  const nearby = all
-    .filter((i) => isActive(i) && i.injury_reported && i.hospital_status === "NOT_REQUIRED")
-    .map((i) => ({
-      i,
-      km: point && i.latitude != null && i.longitude != null ? distanceKm(point, [i.latitude, i.longitude]) : null,
-    }))
-    .filter((x) => x.km === null || x.km <= NEARBY_KM)
-    .sort((a, b) => (a.km ?? 99) - (b.km ?? 99));
+  const declined = mine.filter((i) => i.hospital_status === "DECLINED");
+  const closed = mine.filter((i) => !isActive(i) && i.hospital_status === "ACCEPTED");
 
   return (
     <>
       <div className="-mx-4 md:-mx-8">
-        <PageHeader eyebrow="Incoming patients" title="Hospital dashboard" updatedAt={updatedAt} error={error} />
+        <PageHeader eyebrow={name || "Incoming patients"} title="Hospital dashboard" updatedAt={updatedAt} error={error} />
       </div>
 
       <div className="mt-6 grid grid-cols-3 gap-3">
         <Count label="Awaiting decision" value={incoming.length} tone={incoming.length ? "signal" : undefined} />
         <Count label="Accepted · active" value={accepted.length} tone={accepted.length ? "go" : undefined} />
-        <Count label="Nearby, unassigned" value={nearby.length} tone={nearby.length ? "hazard" : undefined} />
+        <Count label="Declined" value={declined.length} />
       </div>
 
       {data === null ? (
         <p className="mt-10 text-center text-sm text-white/40">{error ?? "Loading incidents…"}</p>
       ) : (
         <>
-          <Section title="Awaiting your decision" empty="No hospital requests right now." count={incoming.length}>
+          <Section
+            title="Awaiting your decision"
+            hint="The nearest hospital is assigned automatically when a report comes in."
+            empty="No incidents assigned to you right now."
+            count={incoming.length}
+          >
             {incoming.map((i) => (
               <Card key={i.id} incident={i} now={now} cta="Review & accept" urgent />
             ))}
@@ -58,20 +52,9 @@ export default function HospitalDashboard() {
             ))}
           </Section>
 
-          <Section
-            title={`Injury reports near you (≤ ${NEARBY_KM} km)`}
-            hint="No hospital assigned yet — you can accept directly."
-            empty="No unassigned injury reports nearby."
-            count={nearby.length}
-          >
-            {nearby.map(({ i, km }) => (
-              <Card key={i.id} incident={i} now={now} cta="View & accept" distance={km} />
-            ))}
-          </Section>
-
-          {closed.length > 0 && (
-            <Section title="Recently closed" empty="" count={closed.length}>
-              {closed.slice(0, 6).map((i) => (
+          {(closed.length > 0 || declined.length > 0) && (
+            <Section title="Closed & declined" empty="" count={closed.length + declined.length}>
+              {[...closed, ...declined].slice(0, 8).map((i) => (
                 <Card key={i.id} incident={i} now={now} cta="View" />
               ))}
             </Section>
@@ -144,7 +127,7 @@ function Card({
   urgent?: boolean;
   distance?: number | null;
 }) {
-  const resolved = !isActive(i);
+  const resolved = !isActive(i) || i.hospital_status === "DECLINED";
   return (
     <li>
       <Link

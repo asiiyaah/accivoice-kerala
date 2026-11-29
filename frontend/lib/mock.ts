@@ -10,7 +10,7 @@ import type {
   ResponseUpdate,
   VoiceUpdateResult,
 } from "@/types/incident";
-import { FACILITIES, coordsFor } from "./geo";
+import { FACILITIES, coordsFor, nearby } from "./geo";
 
 const PLACES = [
   "Kakkanad Junction",
@@ -239,7 +239,8 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
     reporter_email: body.reporter_email?.trim().toLowerCase() || null,
     status: "REPORTED",
     police_status: "PENDING",
-    ambulance_status: body.injury_reported ? "REQUESTED" : "NOT_REQUIRED",
+    // Like the backend: ambulance starts not required; the assigned hospital requests it.
+    ambulance_status: "NOT_REQUIRED",
     hospital_status: "NOT_REQUIRED",
     traffic_status: body.road_blocked ? "BLOCKED" : "NOT_REQUIRED",
     selected_hospital: null,
@@ -251,6 +252,26 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
     created_at: now,
     updated_at: now,
   };
+  // Like the backend: assign and notify the nearest hospital when we know where it is.
+  if (lat != null && lon != null) {
+    const [nearest] = nearby([lat, lon], "hospital", 1);
+    if (nearest) {
+      incident.hospital_status = "NOTIFIED";
+      incident.selected_hospital = nearest.name;
+      incident.hospital = {
+        id: 0,
+        name: nearest.name,
+        address: "",
+        latitude: nearest.latitude,
+        longitude: nearest.longitude,
+        distance_km: Math.round(nearest.distance * 100) / 100,
+      };
+      incident.timeline!.push(
+        { time: now, event: `Incident assigned to ${nearest.name}`, actor: "System", code: "HOSPITAL_ASSIGNED" },
+        { time: now, event: "Nearest active hospital notified", actor: "System", code: "HOSPITAL_NOTIFIED" },
+      );
+    }
+  }
   all[id] = incident;
   save(all);
   return incident;
@@ -366,11 +387,74 @@ export async function mockVoiceUpdate(id: string, transcript: string): Promise<V
   const all = load();
   const inc = mustGet(all, id);
   if (inc.status === "RESOLVED") throw new Error(`${id} is already resolved`);
-  const applied = parseVoiceUpdate(transcript);
+  // Police can't set hospital/ambulance (the assigned hospital does) — same as the backend.
+  const { police_status, traffic_status } = parseVoiceUpdate(transcript);
+  const applied: ResponseUpdate = Object.fromEntries(
+    Object.entries({ police_status, traffic_status }).filter(([, v]) => v !== undefined),
+  );
   inc.timeline!.push({ time: new Date().toISOString(), event: `Voice update: “${transcript.trim()}”`, actor: "Officer (voice)" });
   apply(inc, applied, "Officer (voice)");
   save(all);
   return { applied, incident: inc };
+}
+
+// ---- Hospital desk (mirrors backend/app/routes/hospital.py) -------------------------
+
+export type AmbulanceAction = "request" | "dispatch" | "en-route" | "arrived";
+
+const AMBULANCE_STEPS: Record<AmbulanceAction, [string[], string, string]> = {
+  request: [["NOT_REQUIRED"], "REQUESTED", "Ambulance requested"],
+  dispatch: [["REQUESTED"], "DISPATCHED", "Ambulance dispatched"],
+  "en-route": [["DISPATCHED"], "EN_ROUTE", "Ambulance en route"],
+  arrived: [["EN_ROUTE"], "ARRIVED", "Ambulance arrived at scene"],
+};
+
+/** Only incidents assigned to this hospital — like GET /api/hospital/incidents. */
+export async function mockHospitalIncidents(hospital: string): Promise<Incident[]> {
+  return (await mockListIncidents()).filter((i) => i.selected_hospital === hospital);
+}
+
+export async function mockHospitalIncident(id: string, hospital: string): Promise<Incident> {
+  const inc = await mockGetIncident(id);
+  if (inc.selected_hospital !== hospital) throw new Error("Incident not found");
+  return inc;
+}
+
+function transition(id: string, hospital: string, field: "hospital_status" | "ambulance_status", from: string[], to: string, event: string) {
+  const all = load();
+  const inc = mustGet(all, id);
+  if (inc.selected_hospital !== hospital) throw new Error("Incident not found");
+  const current = String(inc[field]);
+  if (current === to) return inc;
+  if (!from.includes(current)) throw new Error(`Cannot change ${field} from ${current} to ${to}`);
+  const now = new Date().toISOString();
+  inc[field] = to;
+  inc.updated_at = now;
+  inc.timeline!.push({ time: now, event, actor: hospital });
+  save(all);
+  return inc;
+}
+
+export async function mockHospitalDecision(id: string, hospital: string, accept: boolean): Promise<Incident> {
+  await delay(250);
+  return accept
+    ? transition(id, hospital, "hospital_status", ["NOTIFIED"], "ACCEPTED", `${hospital} accepted patient`)
+    : transition(id, hospital, "hospital_status", ["NOTIFIED"], "DECLINED", `${hospital} declined — unable to receive patient`);
+}
+
+export async function mockAmbulanceAction(id: string, hospital: string, action: AmbulanceAction, unit?: string): Promise<Incident> {
+  await delay(250);
+  const inc = await mockHospitalIncident(id, hospital);
+  if (inc.hospital_status !== "ACCEPTED") throw new Error("Hospital must accept the incident before ambulance response");
+  const [from, to, text] = AMBULANCE_STEPS[action];
+  const updated = transition(id, hospital, "ambulance_status", from, to, action === "dispatch" && unit ? `${unit} dispatched` : text);
+  if (action === "dispatch" && unit) {
+    const all = load();
+    all[id].selected_ambulance = unit;
+    save(all);
+    updated.selected_ambulance = unit;
+  }
+  return updated;
 }
 
 export async function mockResolve(id: string): Promise<Incident> {

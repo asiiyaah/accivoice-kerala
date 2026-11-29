@@ -153,24 +153,14 @@ function PolicePanel({ incident, act, disabled, point }: PanelProps) {
   );
 }
 
-function AmbulancePanel({ incident, act, disabled }: PanelProps) {
+// Hospital and ambulance belong to the assigned hospital (the backend rejects police
+// changes with 403), so these two tabs are read-only for police.
+
+function AmbulancePanel({ incident }: PanelProps) {
   const s = incident.ambulance_status;
-  if (s === "NOT_REQUIRED")
-    return (
-      <div className="space-y-5">
-        <Note>
-          {incident.injury_reported
-            ? "Injury reported — request an ambulance. The receiving hospital dispatches and tracks it."
-            : "No injury was reported by the witness. Request an ambulance if the situation changes."}
-        </Note>
-        <ActionButton disabled={disabled} onClick={() => act({ ambulance_status: "REQUESTED" })}>
-          Request ambulance
-        </ActionButton>
-      </div>
-    );
   return (
     <div className="space-y-5">
-      <Stepper stages={STAGES.ambulance} status={s} />
+      {s !== "NOT_REQUIRED" && <Stepper stages={STAGES.ambulance} status={s} />}
       {incident.selected_ambulance && (
         <p className="text-sm">
           <span className="text-white/45">Unit:</span> <b>{incident.selected_ambulance}</b>
@@ -180,64 +170,47 @@ function AmbulancePanel({ incident, act, disabled }: PanelProps) {
         {s === "ARRIVED"
           ? "Ambulance is on scene."
           : incident.hospital_status === "ACCEPTED"
-            ? <>Dispatch and progress are managed by <b className="text-white">{incident.selected_hospital}</b>.</>
-            : "Waiting for a hospital to accept — the hospital dispatches the ambulance. Notify a hospital in the Hospital tab."}
+            ? <>Requested and dispatched by <b className="text-white">{incident.selected_hospital ?? "the hospital"}</b>.</>
+            : incident.hospital_status === "DECLINED"
+              ? "No ambulance yet — the assigned hospital declined."
+              : "The assigned hospital requests and dispatches the ambulance once it accepts the patient."}
       </Note>
     </div>
   );
 }
 
-function HospitalPanel({ incident, act, disabled, point }: PanelProps) {
-  const s = incident.hospital_status;
-  const unassigned = s === "NOT_REQUIRED" || s === "PENDING";
-  const declined = unassigned && (incident.timeline ?? []).some((e) => /declined/i.test(e.event));
-  const hospitals = useNearby(point, "hospital", 3) ?? [];
+function HospitalPanel({ incident }: PanelProps) {
+  const s = String(incident.hospital_status);
+  const name = incident.selected_hospital ?? incident.hospital?.name;
   return (
     <div className="space-y-5">
-      <Stepper stages={STAGES.hospital} status={unassigned ? "PENDING" : s} />
-      {declined && (
-        <p className="rounded-xl border border-signal/40 bg-signal/10 p-3 text-xs text-red-200">
-          A hospital declined this patient — notify another hospital.
+      {s === "DECLINED" ? (
+        <p className="rounded-xl border border-signal/40 bg-signal/10 p-3 text-sm text-red-200">
+          <b>The assigned hospital declined this patient.</b> Automatic reassignment isn&apos;t available yet — contact
+          another hospital directly.
         </p>
-      )}
-      {unassigned ? (
-        <div className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">Notify a nearby hospital</p>
-          {hospitals.map((h, i) => (
-            <div key={h.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-night-line p-3 text-sm">
-              <span className="grid h-8 w-8 place-items-center rounded-lg bg-go/20 text-emerald-300">
-                <Icon name="hospital" className="h-4 w-4" />
-              </span>
-              <span className="flex-1">
-                <span className="font-semibold">{h.name}</span>
-                <span className="block font-mono text-xs text-white/50">{h.distance.toFixed(1)} km</span>
-              </span>
-              <ActionButton
-                disabled={disabled}
-                tone={i === 0 ? "primary" : "ghost"}
-                onClick={() => act({ hospital_status: "NOTIFIED", selected_hospital: h.name })}
-              >
-                Notify
-              </ActionButton>
-            </div>
-          ))}
-          <p className="text-xs text-white/40">The hospital accepts or declines from its own desk.</p>
-        </div>
       ) : (
-        <>
-          <p className="text-sm">
-            <span className="text-white/45">Hospital:</span> <b>{incident.selected_hospital ?? "—"}</b>
-          </p>
-          <Note>
-            {s === "NOTIFIED"
-              ? "Waiting for the hospital to accept or decline."
-              : "The hospital has accepted this patient and is coordinating the ambulance."}
-          </Note>
-        </>
+        <Stepper stages={STAGES.hospital} status={["NOT_REQUIRED", "PENDING"].includes(s) ? "PENDING" : s} />
       )}
+      <p className="text-sm">
+        <span className="text-white/45">Hospital:</span>{" "}
+        <b>{name ?? (incident.latitude == null ? "Not assigned — no map position for this report" : "Not assigned")}</b>
+        {incident.hospital?.distance_km != null && (
+          <span className="text-white/45"> · ~{incident.hospital.distance_km.toFixed(1)} km</span>
+        )}
+      </p>
+      <Note>
+        {s === "NOTIFIED"
+          ? "Assigned automatically as the nearest active hospital. Waiting for it to accept or decline."
+          : s === "ACCEPTED"
+            ? "The hospital has accepted this patient and is coordinating the ambulance."
+            : s === "DECLINED"
+              ? "The hospital declined from its desk."
+              : "A hospital is assigned automatically when the report has a map position."}
+      </Note>
       <Note>
         Shared with hospital: location, vehicles, and <b>injury {incident.injury_reported ? "reported" : "not reported"}</b> by
-        the witness. This is a witness report, not a medical assessment.
+        the witness. Witness contact details are not shared.
       </Note>
     </div>
   );

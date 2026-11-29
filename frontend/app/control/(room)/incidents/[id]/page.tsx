@@ -8,7 +8,7 @@ import VoiceButton from "@/components/VoiceButton";
 import LiveMap from "@/components/control/Map";
 import ResponsePanels from "@/components/control/ResponsePanels";
 import { PageHeader, Panel, PriorityTag } from "@/components/control/ui";
-import { resolveIncident, updateResponse, voiceUpdate } from "@/lib/api";
+import { policeOnly, resolveIncident, updateResponse, voiceUpdate } from "@/lib/api";
 import { parseVoiceUpdate } from "@/lib/mock";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
 import { useIncident, useNow } from "@/lib/hooks";
@@ -219,7 +219,8 @@ function OfficerVoiceUpdate({ id, current, onDone }: { id: string; current: Inci
   function understand() {
     if (!text.trim()) return;
     setResult(null);
-    const parsed = parseVoiceUpdate(text);
+    // Police may only change police and traffic; hospital & ambulance are the hospital's.
+    const parsed = policeOnly(parseVoiceUpdate(text));
     setPreview(
       Object.entries(parsed)
         .filter(([k, v]) => k.endsWith("_status") && v !== current[k as keyof Incident])

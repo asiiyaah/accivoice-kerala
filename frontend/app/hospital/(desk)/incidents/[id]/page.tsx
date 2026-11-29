@@ -8,26 +8,26 @@ import { STAGES } from "@/components/ServiceTracker";
 import LiveMap from "@/components/control/Map";
 import { ActionButton, Note, Stepper, eta } from "@/components/control/ResponsePanels";
 import { PageHeader, Panel, PriorityTag, StatusText } from "@/components/control/ui";
-import { updateResponse } from "@/lib/api";
+import { type AmbulanceAction, ambulanceAction, hospitalDecision } from "@/lib/api";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
-import { useIncident, useMyHospital, useNearby, useNow } from "@/lib/hooks";
-import type { Incident, ResponseUpdate } from "@/types/incident";
+import { useHospitalIncident, useHospitalName, useNearby, useNow } from "@/lib/hooks";
+import type { Incident } from "@/types/incident";
 
 export default function HospitalIncident() {
   const { id } = useParams<{ id: string }>();
-  const { data: incident, error, updatedAt, setData } = useIncident(id);
-  const { name: hospital } = useMyHospital();
+  const { data: incident, error, updatedAt, setData } = useHospitalIncident(id);
+  const hospital = useHospitalName(incident ? [incident] : null);
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDecline, setConfirmDecline] = useState(false);
   const now = useNow(15000);
 
-  const act = useCallback(
-    async (patch: ResponseUpdate) => {
+  const run = useCallback(
+    async (fn: () => Promise<Incident>) => {
       setBusy(true);
       setActionError(null);
       try {
-        setData(await updateResponse(id, patch, incident, hospital));
+        setData(await fn());
       } catch (e) {
         setActionError(e instanceof Error ? e.message : "Action failed");
       } finally {
@@ -35,8 +35,10 @@ export default function HospitalIncident() {
         setConfirmDecline(false);
       }
     },
-    [id, incident, hospital, setData],
+    [setData],
   );
+  const decide = (accept: boolean) => run(() => hospitalDecision(id, hospital, accept));
+  const ambulance = (action: AmbulanceAction, unit?: string) => run(() => ambulanceAction(id, hospital, action, unit));
 
   if (!incident) {
     return (
@@ -50,9 +52,8 @@ export default function HospitalIncident() {
   }
 
   const resolved = incident.status === "RESOLVED";
-  const mine = incident.selected_hospital === hospital && incident.hospital_status !== "NOT_REQUIRED";
-  const otherHospital = !mine && incident.hospital_status !== "NOT_REQUIRED" ? incident.selected_hospital : null;
-  const accepted = mine && incident.hospital_status === "ACCEPTED";
+  const status = String(incident.hospital_status);
+  const accepted = status === "ACCEPTED";
   const focus: [number, number] | null =
     incident.latitude != null && incident.longitude != null ? [incident.latitude, incident.longitude] : null;
 
@@ -86,14 +87,11 @@ export default function HospitalIncident() {
       <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
         <div className="space-y-6">
           {/* 1 — Hospital decision */}
-          <Panel title="1 · Hospital response" right={<StatusText status={mine ? incident.hospital_status : "PENDING"} />}>
+          <Panel title="1 · Hospital response" right={<StatusText status={status} />}>
             {resolved ? (
               <Note>This incident is resolved.</Note>
-            ) : otherHospital ? (
-              <Note>
-                Assigned to <b className="text-white">{otherHospital}</b> ({statusLabel(incident.hospital_status)}). No action needed
-                from {hospital}.
-              </Note>
+            ) : status === "DECLINED" ? (
+              <Note>You declined this patient. The control room has been informed.</Note>
             ) : accepted ? (
               <div className="flex items-center gap-3 rounded-xl bg-emerald-500/10 p-4 text-sm text-emerald-200">
                 <Icon name="check" className="h-5 w-5 shrink-0" strokeWidth={2.6} />
@@ -101,56 +99,52 @@ export default function HospitalIncident() {
                   <b>{hospital}</b> has accepted this patient. Coordinate the ambulance below.
                 </span>
               </div>
-            ) : (
+            ) : status === "NOTIFIED" ? (
               <div className="space-y-4">
                 <Note>
-                  {mine ? (
-                    <>The control room has asked <b className="text-white">{hospital}</b> to receive this patient.</>
-                  ) : (
-                    <>No hospital is assigned yet. You can accept this patient for <b className="text-white">{hospital}</b>.</>
-                  )}
+                  This incident was assigned to <b className="text-white">{hospital}</b> as the nearest active hospital.
+                  Accept to receive the patient and manage the ambulance.
                 </Note>
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={busy}
-                    onClick={() => act({ hospital_status: "ACCEPTED", selected_hospital: hospital })}
+                    onClick={() => decide(true)}
                     className="inline-flex items-center gap-2 rounded-xl bg-go px-5 py-3 text-sm font-bold text-white disabled:opacity-50"
                   >
                     <Icon name="check" className="h-4 w-4" strokeWidth={2.6} /> Accept incident
                   </button>
-                  {mine &&
-                    (confirmDecline ? (
-                      <>
-                        <button
-                          type="button"
-                          disabled={busy}
-                          onClick={() => act({ hospital_status: "NOT_REQUIRED", selected_hospital: null })}
-                          className="rounded-xl bg-signal px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
-                        >
-                          Confirm decline
-                        </button>
-                        <button type="button" onClick={() => setConfirmDecline(false)} className="px-3 text-sm font-semibold text-white/60">
-                          Cancel
-                        </button>
-                      </>
-                    ) : (
-                      <ActionButton tone="ghost" disabled={busy} onClick={() => setConfirmDecline(true)}>
-                        Decline
-                      </ActionButton>
-                    ))}
+                  {confirmDecline ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={busy}
+                        onClick={() => decide(false)}
+                        className="rounded-xl bg-signal px-4 py-3 text-sm font-bold text-white disabled:opacity-50"
+                      >
+                        Confirm decline
+                      </button>
+                      <button type="button" onClick={() => setConfirmDecline(false)} className="px-3 text-sm font-semibold text-white/60">
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <ActionButton tone="ghost" disabled={busy} onClick={() => setConfirmDecline(true)}>
+                      Decline
+                    </ActionButton>
+                  )}
                 </div>
-                {confirmDecline && (
-                  <p className="text-xs text-white/50">The control room will be alerted to find another hospital.</p>
-                )}
+                {confirmDecline && <p className="text-xs text-white/50">The control room will see that you declined.</p>}
               </div>
+            ) : (
+              <Note>No action needed from {hospital} right now.</Note>
             )}
           </Panel>
 
           {/* 2 — Ambulance (only once accepted) */}
           <Panel title="2 · Ambulance" right={<StatusText status={incident.ambulance_status} />}>
             {accepted && !resolved ? (
-              <AmbulanceFlow incident={incident} act={act} busy={busy} focus={focus} />
+              <AmbulanceFlow incident={incident} onAction={ambulance} busy={busy} focus={focus} />
             ) : (
               <Note>
                 {resolved
@@ -203,12 +197,12 @@ export default function HospitalIncident() {
 
 function AmbulanceFlow({
   incident,
-  act,
+  onAction,
   busy,
   focus,
 }: {
   incident: Incident;
-  act: (p: ResponseUpdate) => void;
+  onAction: (action: AmbulanceAction, unit?: string) => void;
   busy: boolean;
   focus: [number, number] | null;
 }) {
@@ -219,7 +213,7 @@ function AmbulanceFlow({
     return (
       <div className="space-y-4">
         <Note>No ambulance has been requested for this incident yet.</Note>
-        <ActionButton disabled={busy} onClick={() => act({ ambulance_status: "REQUESTED" })}>
+        <ActionButton disabled={busy} onClick={() => onAction("request")}>
           Request ambulance
         </ActionButton>
       </div>
@@ -230,7 +224,9 @@ function AmbulanceFlow({
       <Stepper stages={STAGES.ambulance} status={s} />
       {s === "REQUESTED" && (
         <div className="space-y-2">
-          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">Nearest units (simulated)</p>
+          <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">
+            {units.length ? "Nearest units (simulated)" : "Dispatch"}
+          </p>
           {units.map((u, i) => (
             <div key={u.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-night-line p-3 text-sm">
               <span className="grid h-8 w-8 place-items-center rounded-lg bg-move/20 text-sky-300">
@@ -242,15 +238,16 @@ function AmbulanceFlow({
                   {u.distance.toFixed(1)} km · ~{eta(u.distance)}
                 </span>
               </span>
-              <ActionButton
-                disabled={busy}
-                tone={i === 0 ? "primary" : "ghost"}
-                onClick={() => act({ ambulance_status: "DISPATCHED", selected_ambulance: u.name })}
-              >
+              <ActionButton disabled={busy} tone={i === 0 ? "primary" : "ghost"} onClick={() => onAction("dispatch", u.name)}>
                 Dispatch
               </ActionButton>
             </div>
           ))}
+          {!units.length && (
+            <ActionButton disabled={busy} onClick={() => onAction("dispatch")}>
+              Dispatch ambulance
+            </ActionButton>
+          )}
         </div>
       )}
       {incident.selected_ambulance && (
@@ -259,12 +256,12 @@ function AmbulanceFlow({
         </p>
       )}
       {s === "DISPATCHED" && (
-        <ActionButton disabled={busy} onClick={() => act({ ambulance_status: "EN_ROUTE" })}>
+        <ActionButton disabled={busy} onClick={() => onAction("en-route")}>
           Mark en route
         </ActionButton>
       )}
       {s === "EN_ROUTE" && (
-        <ActionButton disabled={busy} onClick={() => act({ ambulance_status: "ARRIVED" })}>
+        <ActionButton disabled={busy} onClick={() => onAction("arrived")}>
           Mark arrived at scene
         </ActionButton>
       )}

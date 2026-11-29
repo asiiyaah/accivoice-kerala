@@ -13,6 +13,11 @@ import type {
 } from "@/types/incident";
 import { FACILITIES, KOCHI_CENTER, coordsFor, nearby } from "./geo";
 import {
+  type AmbulanceAction,
+  mockAmbulanceAction,
+  mockHospitalDecision,
+  mockHospitalIncident,
+  mockHospitalIncidents,
   mockAnalyze,
   mockCreateIncident,
   mockGetIncident,
@@ -73,7 +78,9 @@ function normalizeIncident(b: BackendIncident): Incident {
   const hospitalMsg = lastMsg("HOSPITAL_STATUS_UPDATED", (m) => m.includes(HOSPITAL_SEP));
   // Automatic assignment logs "Incident assigned to <hospital>".
   const assigned = lastMsg("HOSPITAL_ASSIGNED", (m) => m.startsWith("Incident assigned to "))?.replace("Incident assigned to ", "");
-  const ambulanceMsg = lastMsg("AMBULANCE_STATUS_UPDATED", (m) => AMBULANCE_DISPATCHED.test(m));
+  const ambulanceMsg =
+    lastMsg("AMBULANCE_DISPATCHED", (m) => AMBULANCE_DISPATCHED.test(m)) ??
+    lastMsg("AMBULANCE_STATUS_UPDATED", (m) => AMBULANCE_DISPATCHED.test(m));
 
   // Backend starts traffic at NORMAL. Until someone changes it, show "not needed"
   // (no blockage reported) or "blocked" (witness reported a blockage).
@@ -401,6 +408,8 @@ export async function updateResponse(
   current?: Incident | null,
   actor = "Control room",
 ): Promise<Incident> {
+  // Hospital and ambulance belong to the assigned hospital (backend returns 403 to police).
+  patch = policeOnly(patch);
   if (USE_MOCK) return mockUpdateResponse(id, patch, actor);
   const b = await request<BackendIncident>(`/api/incidents/${encodeURIComponent(id)}/response`, {
     method: "PATCH",
@@ -417,7 +426,7 @@ export async function updateResponse(
 export async function voiceUpdate(id: string, transcript: string): Promise<VoiceUpdateResult> {
   if (USE_MOCK) return mockVoiceUpdate(id, transcript);
   const before = await getIncident(id);
-  const parsed = parseVoiceUpdate(transcript);
+  const parsed = policeOnly(parseVoiceUpdate(transcript));
   const statuses = Object.fromEntries(
     Object.entries(parsed).filter(([k, v]) => k.endsWith("_status") && v !== before[k as keyof Incident]),
   );
@@ -439,6 +448,62 @@ export async function resolveIncident(id: string): Promise<Incident> {
   return normalizeIncident(
     await request<BackendIncident>(`/api/incidents/${encodeURIComponent(id)}/resolve`, { method: "POST" }),
   );
+}
+
+/** Fields police may set (hospital & ambulance are the hospital's). */
+export function policeOnly(patch: ResponseUpdate): ResponseUpdate {
+  const { police_status, traffic_status } = patch;
+  return Object.fromEntries(
+    Object.entries({ police_status, traffic_status }).filter(([, v]) => v !== undefined),
+  ) as ResponseUpdate;
+}
+
+// ---- Hospital desk (/api/hospital — only the signed-in hospital's incidents) ----------
+
+export type { AmbulanceAction };
+
+export async function hospitalIncidents(hospital: string): Promise<Incident[]> {
+  if (USE_MOCK) return mockHospitalIncidents(hospital);
+  return (await request<BackendIncident[]>("/api/hospital/incidents")).map(normalizeIncident);
+}
+
+export async function hospitalIncident(id: string, hospital: string): Promise<Incident> {
+  if (USE_MOCK) return mockHospitalIncident(id, hospital);
+  return normalizeIncident(await request<BackendIncident>(`/api/hospital/incidents/${encodeURIComponent(id)}`));
+}
+
+export async function hospitalDecision(id: string, hospital: string, accept: boolean): Promise<Incident> {
+  if (USE_MOCK) return mockHospitalDecision(id, hospital, accept);
+  const b = await request<BackendIncident>(
+    `/api/hospital/incidents/${encodeURIComponent(id)}/${accept ? "accept" : "decline"}`,
+    {
+      method: "POST",
+      body: JSON.stringify({
+        message: accept ? `${hospital}: Accepted patient` : `${hospital}: Declined — unable to receive patient`,
+      }),
+    },
+  );
+  return normalizeIncident(b);
+}
+
+const AMBULANCE_TEXT: Record<AmbulanceAction, string> = {
+  request: "Ambulance requested",
+  dispatch: "Ambulance dispatched",
+  "en-route": "Ambulance en route",
+  arrived: "Ambulance arrived at scene",
+};
+
+export async function ambulanceAction(id: string, hospital: string, action: AmbulanceAction, unit?: string): Promise<Incident> {
+  if (USE_MOCK) return mockAmbulanceAction(id, hospital, action, unit);
+  const b = await request<BackendIncident>(
+    `/api/hospital/incidents/${encodeURIComponent(id)}/ambulance/${action}`,
+    {
+      method: "POST",
+      // The unit name rides in the event message (the backend has no unit column).
+      body: JSON.stringify({ message: action === "dispatch" && unit ? `${unit} dispatched` : AMBULANCE_TEXT[action] }),
+    },
+  );
+  return normalizeIncident(b);
 }
 
 // ---- Facilities -----------------------------------------------------------------

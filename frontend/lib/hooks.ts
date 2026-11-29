@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { allFacilities, getIncident, listIncidents, nearbyFacilities } from "./api";
+import { allFacilities, getIncident, hospitalIncident, hospitalIncidents, listIncidents, nearbyFacilities } from "./api";
 import { useAuth } from "./auth";
 import type { Facility, FacilityType, Incident, NearbyFacility } from "@/types/incident";
 
@@ -44,6 +44,19 @@ function usePolling<T>(load: () => Promise<T>, deps: unknown[]) {
 export const useIncidents = () => usePolling(listIncidents, []);
 export const useIncident = (id: string) => usePolling(() => getIncident(id), [id]);
 
+/** Incidents assigned to the signed-in hospital (the backend filters by hospital). */
+export function useHospitalIncidents() {
+  const { user } = useAuth("hospital");
+  const hospital = user?.hospitalName ?? "";
+  return usePolling(() => hospitalIncidents(hospital), [hospital]);
+}
+
+export function useHospitalIncident(id: string) {
+  const { user } = useAuth("hospital");
+  const hospital = user?.hospitalName ?? "";
+  return usePolling(() => hospitalIncident(id, hospital), [id, hospital]);
+}
+
 /** Re-render every `ms` so relative times stay fresh. */
 export function useNow(ms = 1000) {
   const [now, setNow] = useState(() => Date.now());
@@ -82,13 +95,11 @@ export function useNearby(point: [number, number] | null, type: FacilityType, li
   return data;
 }
 
-/** The signed-in hospital operator's hospital (name + coordinates from facility data). */
-export function useMyHospital() {
+/**
+ * The signed-in hospital's display name. Mock accounts carry it; live accounts only
+ * have a hospital id, so fall back to the name on its assigned incidents.
+ */
+export function useHospitalName(incidents?: Incident[] | null) {
   const { user } = useAuth("hospital");
-  const facilities = useFacilities();
-  const me = facilities.find((f) => f.type === "hospital" && f.name === user?.hospitalName);
-  return {
-    name: user?.hospitalName ?? "",
-    point: me ? ([me.latitude, me.longitude] as [number, number]) : null,
-  };
+  return user?.hospitalName ?? incidents?.find((i) => i.selected_hospital)?.selected_hospital ?? user?.name ?? "";
 }
