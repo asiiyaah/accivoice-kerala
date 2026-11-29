@@ -443,7 +443,6 @@ backend/
 │       ├── __init__.py
 │       ├── ai_extraction.py
 │       ├── location_service.py
-│       ├── ambulance_service.py
 │       └── hospital_service.py
 │
 ├── data/
