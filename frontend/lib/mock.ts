@@ -9,6 +9,7 @@ import type {
   Priority,
   ResponseUpdate,
   VoiceUpdateResult,
+  RejectReason,
 } from "@/types/incident";
 import { mockActiveHospitals } from "./admin";
 import { districtFor, districtName } from "./districts";
@@ -154,6 +155,8 @@ function advanceAmbulances(all: Record<string, Incident>): Record<string, Incide
 function withDistricts(all: Record<string, Incident>): Record<string, Incident> {
   for (const inc of Object.values(all)) {
     if (inc.district === undefined) inc.district = districtFor(inc.latitude, inc.longitude);
+    // Reports from before the police-first flow were already handled.
+    if (inc.verification_status === undefined) inc.verification_status = "VERIFIED";
   }
   return all;
 }
@@ -239,6 +242,7 @@ function seed(): Record<string, Incident> {
   const list: Incident[] = [
     // 1. Newly reported incident waiting for police (Edappally)
     make("ACC-1023", "Edappally Toll Junction", 4, {
+      verification_status: "PENDING",
       latitude: 10.0261,
       longitude: 76.3086,
       transcript: "Edappally toll junction-il car-um bike-um thammil idichu. Bike rider-kku kaalinu parikk und, traffic block aavunnu.",
@@ -587,6 +591,7 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
     reporter_phone: body.reporter_phone ?? null,
     reporter_email: body.reporter_email?.trim().toLowerCase() || null,
     status: "REPORTED",
+    verification_status: "PENDING",
     police_status: "PENDING",
     // Like the backend: ambulance starts not required; the assigned hospital requests it.
     ambulance_status: "NOT_REQUIRED",
@@ -601,8 +606,20 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
     created_at: now,
     updated_at: now,
   };
-  // Like the backend: assign and notify the nearest hospital when we know where it is.
-  if (lat != null && lon != null) {
+  // Like the backend (police-first): police verify every report; only an injury report
+  // pre-alerts the nearest hospital straight away, so medical help never waits.
+  if (body.injury_reported && lat != null && lon != null) {
+    assignNearestHospital(incident, now, "Hospital pre-alerted — injury reported, police verifying", "System");
+  }
+  all[id] = incident;
+  save(all);
+  return incident;
+}
+
+function assignNearestHospital(incident: Incident, now: string, notice: string, actor: string): boolean {
+  const lat = incident.latitude, lon = incident.longitude;
+  if (lat == null || lon == null) return false;
+  {
     // Nearest *active* hospital from the admin's list (like the backend's assignment).
     const [nearest] = mockActiveHospitals()
       .map((h) => ({ ...h, distance: distanceKm([lat, lon], [h.latitude!, h.longitude!]) }))
@@ -619,14 +636,14 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
         distance_km: Math.round(nearest.distance * 100) / 100,
       };
       incident.timeline!.push(
-        { time: now, event: `Incident assigned to ${nearest.name}`, actor: "System", code: "HOSPITAL_ASSIGNED" },
-        { time: now, event: "Nearest active hospital notified", actor: "System", code: "HOSPITAL_NOTIFIED" },
+        { time: now, event: `Incident assigned to ${nearest.name}`, actor, code: "HOSPITAL_ASSIGNED" },
+        { time: now, event: notice, actor, code: "HOSPITAL_NOTIFIED" },
       );
+      incident.updated_at = now;
+      return true;
     }
   }
-  all[id] = incident;
-  save(all);
-  return incident;
+  return false;
 }
 
 export async function mockListIncidents(): Promise<Incident[]> {
@@ -690,14 +707,76 @@ function apply(inc: Incident, patch: ResponseUpdate, actor: string) {
   }
   if (changed) {
     inc.updated_at = now;
+    markVerified(inc, now, "Report verified by police (response started)");
     if (inc.status === "REPORTED" || inc.status === "CONFIRMED") inc.status = "RESPONDING";
   }
+}
+
+function markVerified(inc: Incident, now: string, text = "Report verified by police") {
+  if (inc.verification_status !== "PENDING") return;
+  inc.verification_status = "VERIFIED";
+  inc.timeline!.push({ time: now, event: text, actor: "Control room", code: "POLICE_VERIFIED" });
+}
+
+function ensureOpen(inc: Incident) {
+  if (inc.verification_status === "REJECTED") throw new Error("This report was rejected by police");
+}
+
+export async function mockVerify(id: string): Promise<Incident> {
+  await delay(250);
+  const all = load();
+  const inc = mustGet(all, id);
+  ensureOpen(inc);
+  const now = new Date().toISOString();
+  markVerified(inc, now);
+  inc.updated_at = now;
+  save(all);
+  return inc;
+}
+
+const REJECT_TEXT: Record<RejectReason, string> = { FALSE_REPORT: "false report", DUPLICATE: "duplicate report", OTHER: "closed" };
+
+export async function mockReject(id: string, reason: RejectReason, note?: string): Promise<Incident> {
+  await delay(250);
+  const all = load();
+  const inc = mustGet(all, id);
+  if (inc.verification_status === "REJECTED") return inc;
+  if (inc.verification_status === "VERIFIED") throw new Error("A verified report can't be rejected; resolve it instead");
+  const now = new Date().toISOString();
+  inc.verification_status = "REJECTED";
+  const extra = note?.trim() ? ` — ${note.trim()}` : "";
+  inc.timeline!.push({ time: now, event: `Report closed by police: ${REJECT_TEXT[reason]}${extra}`, actor: "Control room", code: "REPORT_REJECTED" });
+  if (inc.selected_hospital && ["NOTIFIED", "ACCEPTED", "PENDING"].includes(String(inc.hospital_status))) {
+    inc.hospital_status = "WITHDRAWN";
+    inc.timeline!.push({ time: now, event: "Hospital alert withdrawn by police", actor: "Control room", code: "HOSPITAL_WITHDRAWN" });
+  }
+  inc.status = "RESOLVED";
+  inc.updated_at = now;
+  save(all);
+  return inc;
+}
+
+export async function mockRequestHospital(id: string): Promise<Incident> {
+  await delay(300);
+  const all = load();
+  const inc = mustGet(all, id);
+  ensureOpen(inc);
+  if (["NOTIFIED", "ACCEPTED"].includes(String(inc.hospital_status))) throw new Error("A hospital is already handling this incident");
+  const now = new Date().toISOString();
+  markVerified(inc, now);
+  if (!assignNearestHospital(inc, now, "Nearest hospital notified at police request", "Control room")) {
+    save(all);
+    throw new Error("No active hospital with a known location is available");
+  }
+  save(all);
+  return inc;
 }
 
 export async function mockUpdateResponse(id: string, patch: ResponseUpdate, actor = "Control room"): Promise<Incident> {
   await delay(250);
   const all = load();
   const inc = mustGet(all, id);
+  ensureOpen(inc);
   if (inc.status === "RESOLVED") throw new Error(`${id} is already resolved`);
   apply(inc, patch, actor);
   save(all);
@@ -738,6 +817,7 @@ export async function mockVoiceUpdate(id: string, transcript: string): Promise<V
   await delay(600);
   const all = load();
   const inc = mustGet(all, id);
+  ensureOpen(inc);
   if (inc.status === "RESOLVED") throw new Error(`${id} is already resolved`);
   // Police can't set hospital/ambulance (the assigned hospital does) — same as the backend.
   const { police_status, traffic_status } = parseVoiceUpdate(transcript);

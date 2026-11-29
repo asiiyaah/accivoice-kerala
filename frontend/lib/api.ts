@@ -8,6 +8,7 @@ import type {
   Incident,
   NearbyFacility,
   Priority,
+  RejectReason,
   ResponseUpdate,
   TimelineEvent,
   VoiceUpdateResult,
@@ -23,8 +24,11 @@ import {
   mockCreateIncident,
   mockGetIncident,
   mockListIncidents,
+  mockReject,
+  mockRequestHospital,
   mockResolve,
   mockUpdateResponse,
+  mockVerify,
   mockVoiceUpdate,
   parseVoiceUpdate,
 } from "./mock";
@@ -53,6 +57,9 @@ const utc = (t: string) => (/[zZ]|[+-]\d\d:?\d\d$/.test(t) ? t : `${t}Z`);
 
 const ACTOR: Record<string, string> = {
   ACCIDENT_REPORTED: "Witness",
+  POLICE_VERIFIED: "Control room",
+  REPORT_REJECTED: "Control room",
+  HOSPITAL_WITHDRAWN: "Control room",
   OFFICER_VOICE_UPDATE: "Officer (voice)",
   INCIDENT_RESPONDING: "System",
   INCIDENT_RESOLVED: "Control room",
@@ -209,6 +216,7 @@ interface BackendProgress {
   ambulance_status: string;
   hospital_status: string;
   traffic_status: string;
+  verification_status?: Incident["verification_status"];
   hospital?: AssignedHospital | null;
   timeline: { timestamp: string; event: string }[];
   created_at: string;
@@ -233,6 +241,9 @@ const EVENT_TEXT: Record<string, string> = {
   INCIDENT_RESPONDING: "Emergency response under way",
   OFFICER_VOICE_UPDATE: "Officer update received",
   INCIDENT_RESOLVED: "Incident resolved",
+  POLICE_VERIFIED: "Police verified the report",
+  REPORT_REJECTED: "Report closed by police",
+  HOSPITAL_WITHDRAWN: "Hospital alert withdrawn",
 };
 const humanize = (code: string) => code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, " ");
 
@@ -260,6 +271,7 @@ function normalizeProgress(p: BackendProgress, local?: Partial<Incident>): Incid
     police_status: p.police_status,
     ambulance_status: p.ambulance_status,
     hospital_status: p.hospital_status,
+    verification_status: p.verification_status,
     traffic_status:
       p.traffic_status === "NORMAL" && !trafficTouched && roadBlocked !== undefined
         ? roadBlocked
@@ -482,6 +494,35 @@ export async function voiceUpdate(id: string, transcript: string): Promise<Voice
       .map((k) => [k, incident[k as keyof Incident]]),
   ) as ResponseUpdate;
   return { applied, incident };
+}
+
+// ---- Police-first verification ----------------------------------------------------
+
+/** POST /api/incidents/{id}/verify — police confirm the report is genuine. */
+export async function verifyReport(id: string): Promise<Incident> {
+  if (USE_MOCK) return mockVerify(id);
+  return normalizeIncident(
+    await request<BackendIncident>(`/api/incidents/${encodeURIComponent(id)}/verify`, { method: "POST" }),
+  );
+}
+
+/** POST /api/incidents/{id}/reject — close a false or duplicate report (withdraws any hospital pre-alert). */
+export async function rejectReport(id: string, reason: RejectReason, note?: string): Promise<Incident> {
+  if (USE_MOCK) return mockReject(id, reason, note);
+  return normalizeIncident(
+    await request<BackendIncident>(`/api/incidents/${encodeURIComponent(id)}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ reason, note: note?.trim() || null }),
+    }),
+  );
+}
+
+/** POST /api/incidents/{id}/request-hospital — police ask for the nearest hospital. */
+export async function requestHospital(id: string): Promise<Incident> {
+  if (USE_MOCK) return mockRequestHospital(id);
+  return normalizeIncident(
+    await request<BackendIncident>(`/api/incidents/${encodeURIComponent(id)}/request-hospital`, { method: "POST" }),
+  );
 }
 
 export async function resolveIncident(id: string): Promise<Incident> {

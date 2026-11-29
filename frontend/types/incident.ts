@@ -11,7 +11,10 @@ export type AmbulanceStatus =
   | "EN_ROUTE"
   | "ARRIVED";
 
-export type HospitalStatus = "PENDING" | "NOT_REQUIRED" | "NOTIFIED" | "ACCEPTED" | "DECLINED";
+export type HospitalStatus = "PENDING" | "NOT_REQUIRED" | "NOTIFIED" | "ACCEPTED" | "DECLINED" | "WITHDRAWN";
+/** Police-first flow: police verify every report (or reject false / duplicate ones). */
+export type VerificationStatus = "PENDING" | "VERIFIED" | "REJECTED";
+export type RejectReason = "FALSE_REPORT" | "DUPLICATE" | "OTHER";
 
 export interface AssignedHospital {
   id: number;
@@ -62,6 +65,7 @@ export interface GuestTrackingProgress {
   ambulance_status: AmbulanceStatus | string;
   hospital_status: HospitalStatus | string;
   traffic_status: TrafficStatus | string;
+  verification_status?: VerificationStatus;
   assigned_hospital_name: string | null;
   created_at: string;
   updated_at: string;
@@ -88,6 +92,7 @@ export interface Incident {
   ambulance_status: AmbulanceStatus | string;
   hospital_status: HospitalStatus | string;
   traffic_status: TrafficStatus | string;
+  verification_status?: VerificationStatus;
   hospital?: AssignedHospital | null;
 
   selected_hospital?: string | null;
