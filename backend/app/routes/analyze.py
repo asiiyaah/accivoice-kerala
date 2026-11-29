@@ -1,9 +1,7 @@
 """Transcript-only accident analysis endpoint."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, HTTPException
 
-from app.models.user import User
-from app.routes.dependencies import require_reporter
 from app.schemas.analysis import AnalysisRequest, AnalysisResponse
 from app.services.ai_extraction import extract_accident_information
 from app.services.correction_service import apply_analysis_corrections
@@ -27,9 +25,8 @@ router = APIRouter(tags=["analysis"])
 )
 def analyze(
     payload: AnalysisRequest,
-    _: User = Depends(require_reporter),
 ) -> AnalysisResponse:
-    """Return structured analysis without writing to the incident database."""
+    """Return public transcript analysis without writing to the incident database."""
     try:
         if payload.extracted is not None and payload.corrections is not None:
             return apply_analysis_corrections(payload.extracted, payload.corrections)

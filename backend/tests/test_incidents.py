@@ -124,12 +124,12 @@ def test_reporter_registration_login_current_user_and_password_redaction(client)
         assert stored.password_hash != payload["password"]
 
 
-def test_protected_endpoint_requires_token(client):
+def test_protected_endpoints_require_token_but_analysis_is_public(client):
     assert create_guest_incident(client).status_code == 201
     assert client.get("/api/incidents").status_code == 401
     assert client.get("/api/incidents/ACC-9999").status_code == 401
     assert client.post("/api/incidents/ACC-1001/police", json={"status": "DISPATCHED"}).status_code == 401
-    assert client.post("/api/analyze", json={"transcript": "accident"}).status_code == 401
+    assert client.post("/api/analyze", json={"transcript": "accident"}).status_code == 200
 
 
 def test_guest_reporting_matches_reporters_and_sends_secure_claim_email(client):
