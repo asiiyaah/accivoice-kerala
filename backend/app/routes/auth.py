@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.incident_claim import IncidentClaim
-from app.models.incident import utc_now
+from app.time_utils import as_utc, utc_now
 from app.models.hospital import Hospital
 from app.models.reporter import Reporter
 from app.models.user import User
@@ -81,10 +81,8 @@ def claim_incident(
     now = utc_now()
     if claim is None or claim.claimed_at is not None:
         raise HTTPException(status_code=404, detail="Claim link is invalid or has already been used")
-    expires_at = claim.expires_at
-    if expires_at.tzinfo is not None:
-        expires_at = expires_at.replace(tzinfo=None)
-    if expires_at <= now:
+    expires_at = as_utc(claim.expires_at)
+    if expires_at <= as_utc(now):
         raise HTTPException(status_code=404, detail="Claim link is invalid or has expired")
     reporter = db.get(Reporter, claim.reporter_id)
     if reporter is None:
@@ -123,6 +121,7 @@ def claim_incident(
             IncidentClaim.expires_at > now,
         )
         .values(user_id=user.id, claimed_at=now)
+        .execution_options(synchronize_session=False)
     )
     if claimed.rowcount != 1:
         db.rollback()

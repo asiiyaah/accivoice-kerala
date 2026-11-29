@@ -1,15 +1,12 @@
 """Hashed, incident-scoped credentials for anonymous operational tracking."""
 
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sqlalchemy import DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
-
-
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc).replace(tzinfo=None)
+from app.time_utils import utc_now
 
 
 class GuestTrackingCredential(Base):

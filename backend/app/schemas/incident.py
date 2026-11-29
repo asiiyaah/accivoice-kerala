@@ -1,8 +1,9 @@
 import re
 from datetime import datetime
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from app.time_utils import as_utc
 
 Priority = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
 IncidentStatus = Literal["REPORTED", "CONFIRMED", "RESPONDING", "RESOLVED"]
@@ -10,6 +11,7 @@ PoliceStatus = Literal["PENDING", "DISPATCHED", "ARRIVED"]
 AmbulanceStatus = Literal["NOT_REQUIRED", "REQUESTED", "DISPATCHED", "EN_ROUTE", "ARRIVED"]
 HospitalStatus = Literal["PENDING", "NOT_REQUIRED", "NOTIFIED", "ACCEPTED", "DECLINED"]
 TrafficStatus = Literal["NORMAL", "BLOCKED", "DIVERSION_INITIATED"]
+UTCDateTime = Annotated[datetime, AfterValidator(as_utc)]
 
 
 class IncidentCreate(BaseModel):
@@ -57,7 +59,7 @@ class IncidentCreate(BaseModel):
 
 class IncidentEventOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
-    timestamp: datetime
+    timestamp: UTCDateTime
     event: str
     message: str
 
@@ -78,13 +80,13 @@ class IncidentOut(BaseModel):
     ambulance_status: AmbulanceStatus
     hospital_status: HospitalStatus
     traffic_status: TrafficStatus
-    created_at: datetime
-    updated_at: datetime
+    created_at: UTCDateTime
+    updated_at: UTCDateTime
     timeline: list[IncidentEventOut]
 
 
 class ReporterTimelineEvent(BaseModel):
-    timestamp: datetime
+    timestamp: UTCDateTime
     event: str
 
 
@@ -108,12 +110,12 @@ class ReporterIncidentProgress(BaseModel):
     hospital: ReporterHospitalSummary | None = None
     traffic_status: TrafficStatus
     timeline: list[ReporterTimelineEvent]
-    created_at: datetime
-    updated_at: datetime
+    created_at: UTCDateTime
+    updated_at: UTCDateTime
 
 
 class GuestTrackingTimelineEvent(BaseModel):
-    timestamp: datetime
+    timestamp: UTCDateTime
     event: str
     message: str
 
@@ -128,6 +130,6 @@ class GuestIncidentTracking(BaseModel):
     hospital_status: HospitalStatus
     traffic_status: TrafficStatus
     assigned_hospital_name: str | None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UTCDateTime
+    updated_at: UTCDateTime
     timeline: list[GuestTrackingTimelineEvent]

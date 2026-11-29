@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import settings
-from app.database import init_db
+from app.database import engine, init_db, verify_postgresql_schema
 from app.routes.auth import router as auth_router
 from app.routes.admin import router as admin_router
 from app.routes.analyze import router as analyze_router
@@ -17,7 +17,12 @@ from app.routes.response import router as response_router
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    init_db()
+    if engine.dialect.name == "sqlite":
+        init_db()
+    elif engine.dialect.name == "postgresql":
+        verify_postgresql_schema()
+    else:
+        raise RuntimeError(f"Unsupported database dialect: {engine.dialect.name}")
     yield
 
 

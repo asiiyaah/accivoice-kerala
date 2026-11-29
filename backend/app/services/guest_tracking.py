@@ -2,7 +2,7 @@
 
 import hashlib
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
@@ -10,6 +10,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.models.guest_tracking_credential import GuestTrackingCredential
 from app.models.incident import Incident
 from app.schemas.incident import GuestIncidentTracking, GuestTrackingTimelineEvent
+from app.time_utils import utc_now
 
 GUEST_TRACKING_LIFETIME = timedelta(days=30)
 
@@ -40,7 +41,7 @@ def hash_tracking_token(token: str) -> str:
 
 def issue_tracking_token(db: Session, incident_id: str) -> str:
     token = secrets.token_urlsafe(32)
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = utc_now()
     db.add(GuestTrackingCredential(
         incident_id=incident_id,
         token_hash=hash_tracking_token(token),
@@ -56,7 +57,7 @@ def get_guest_tracking_response(
 ) -> GuestIncidentTracking | None:
     if not token or len(token) > 256:
         return None
-    now = datetime.now(timezone.utc).replace(tzinfo=None)
+    now = utc_now()
     credential = db.scalar(select(GuestTrackingCredential).where(
         GuestTrackingCredential.incident_id == incident_id,
         GuestTrackingCredential.token_hash == hash_tracking_token(token),

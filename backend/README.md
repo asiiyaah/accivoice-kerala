@@ -4,7 +4,7 @@ FastAPI backend for the AcciVoice Kerala road accident reporting demo. The backe
 
 ## Architecture
 
-- `app/main.py` creates the FastAPI app, CORS configuration, and startup database initialization.
+- `app/main.py` creates the FastAPI app, CORS configuration, and validates database readiness at startup.
 - `app/routes/` exposes incident, response, and nearby facility endpoints.
 - `app/models/` stores incidents and their timeline events with SQLAlchemy.
 - `app/schemas/` validates the shared incident contract and response status values.
@@ -28,7 +28,18 @@ If PowerShell blocks activation, use `Set-ExecutionPolicy -Scope Process Bypass`
 
 ## Configuration and run
 
-SQLite is used for local development, with `sqlite:///./accivoice.db` as the default. PostgreSQL is used for production deployment on Render. `DATABASE_URL` controls the database connection, so the same SQLAlchemy models and application work with both databases. Copy `.env.example` to `.env` for local development; Render supplies the production PostgreSQL connection URL through its `DATABASE_URL` environment variable. Do not hard-code a production connection URL. Start from the `backend` directory:
+SQLite is the local development default (`sqlite:///./accivoice.db`). Production uses Supabase PostgreSQL. `DATABASE_URL` controls the database connection, and the same SQLAlchemy models serve both databases. Copy `.env.example` to `.env` for local development. In deployment, set `DATABASE_URL` to the PostgreSQL URL copied from the Supabase dashboard's **Connect** dialog; do not construct or commit the URL. Keep the configured SSL mode from Supabase's connection string. The app uses FastAPI → SQLAlchemy → PostgreSQL, not the Supabase Data API.
+
+Schema changes are versioned with Alembic. A fresh database must be migrated before the API is started. From the `backend` directory, run migrations locally with:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+alembic upgrade head
+```
+
+Run the same `alembic upgrade head` command as a one-off deployment/release step before deploying the new application version. Application startup does not run PostgreSQL migrations. It checks that the current Alembic revision is installed and fails with an instruction if it is not. Local SQLite startup retains its compatibility initialization for development and tests. The initial revision preserves a complete existing seven-table schema and adds the SQLite incident-ID counter. For a partial SQLite prototype, it replaces the partial schema only when every existing AcciVoice table is empty; if rows exist, migration stops and requires manual reconciliation. Back up existing databases before migration.
+
+After a new SQLite database is migrated, start the backend from the `backend` directory:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -292,7 +303,7 @@ Police and traffic updates use `status`. The combined and voice updates accept p
 
 ## Database and development
 
-SQLAlchemy creates the database tables at app startup for both SQLite and PostgreSQL. The incident table stores `vehicles` as JSON; `incident_events` stores each state change and optional actor role/ID. Existing prototype databases receive nullable hospital assignment and coordinate columns, hospital account activity state, timeline actor fields, and the reporter relationship compatibility update at startup. SQLite incident coordinates are migrated to nullable columns while preserving existing data and indexes. This demo uses automatic table creation and small compatibility updates; it does not use a migration framework. Response workflows are simulated and are not connected to emergency dispatch systems.
+The initial Alembic revision creates the seven current ORM tables (`users`, `reporters`, `incidents`, `incident_events`, `hospitals`, `incident_claims`, and `guest_tracking_credentials`), their indexes, keys, check constraint, and foreign-key cascades. Status fields remain strings and vehicle data remains JSON. PostgreSQL allocates incident numbers from a sequence; SQLite uses a small technical counter table. Timestamp values are generated as timezone-aware UTC. SQLite itself does not preserve timezone metadata, so existing SQLite values are treated as UTC when read by application logic. The revision is intended to create the schema in a fresh Supabase database; it does not import production or local application records. Response workflows remain simulated and are not connected to emergency dispatch systems.
 
 Run the test suite from `backend`:
 

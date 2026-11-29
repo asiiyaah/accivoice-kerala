@@ -1,8 +1,8 @@
 """SQLAlchemy engine, session dependency, and database initialization."""
 
 from collections.abc import Generator
-from datetime import datetime, timezone
 import hashlib
+from pathlib import Path
 
 from sqlalchemy import MetaData, Table, create_engine, inspect, select, text
 from sqlalchemy.schema import CreateTable
@@ -10,6 +10,7 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.config import settings
+from app.time_utils import utc_now
 
 
 def normalize_database_url(database_url: str) -> str:
@@ -41,13 +42,6 @@ def _make_incident_coordinates_nullable(target_engine: Engine) -> None:
     if not all(name in columns for name in coordinate_names):
         return
     if all(columns[name]["nullable"] for name in coordinate_names):
-        return
-    if target_engine.dialect.name == "postgresql":
-        with target_engine.begin() as connection:
-            connection.exec_driver_sql(
-                "ALTER TABLE incidents ALTER COLUMN latitude DROP NOT NULL, "
-                "ALTER COLUMN longitude DROP NOT NULL"
-            )
         return
     if target_engine.dialect.name != "sqlite":
         return
@@ -111,6 +105,13 @@ def get_db() -> Generator[Session, None, None]:
 
 
 def init_db(target_engine: Engine = engine) -> None:
+    """Initialize/upgrade a local SQLite database for development and tests.
+
+    Production PostgreSQL schemas are managed exclusively by Alembic.
+    """
+    if target_engine.dialect.name != "sqlite":
+        raise RuntimeError("init_db is SQLite-only; run 'alembic upgrade head' for PostgreSQL")
+
     # Import models before create_all so their tables are registered on Base.
     from app.models import GuestTrackingCredential, Hospital, Incident, IncidentClaim, Reporter, User, incident  # noqa: F401
 
@@ -127,18 +128,6 @@ def init_db(target_engine: Engine = engine) -> None:
         if column_name not in columns:
             with target_engine.begin() as connection:
                 connection.exec_driver_sql(f"ALTER TABLE {table_name} ADD COLUMN {column_name} {column_ddl}")
-    if target_engine.dialect.name == "postgresql":
-        constraints = {item["name"] for item in inspect(target_engine).get_check_constraints("users")}
-        if "ck_users_hospital_role_membership" not in constraints:
-            with target_engine.begin() as connection:
-                connection.exec_driver_sql(
-                    "ALTER TABLE users ADD CONSTRAINT ck_users_hospital_role_membership "
-                    "CHECK ((role = 'HOSPITAL' AND hospital_id IS NOT NULL) OR "
-                    "(role <> 'HOSPITAL' AND hospital_id IS NULL)) NOT VALID"
-                )
-                connection.exec_driver_sql(
-                    "ALTER TABLE users VALIDATE CONSTRAINT ck_users_hospital_role_membership"
-                )
     with target_engine.begin() as connection:
         connection.exec_driver_sql(
             "CREATE INDEX IF NOT EXISTS ix_users_hospital_id ON users (hospital_id)"
@@ -170,14 +159,6 @@ def init_db(target_engine: Engine = engine) -> None:
         if migration_already_applied:
             old_user_foreign_keys = []
     if old_user_foreign_keys:
-        preparer = target_engine.dialect.identifier_preparer
-        if target_engine.dialect.name == "postgresql":
-            with target_engine.begin() as connection:
-                for key in old_user_foreign_keys:
-                    if key.get("name"):
-                        connection.exec_driver_sql(
-                            f"ALTER TABLE incidents DROP CONSTRAINT {preparer.quote(key['name'])}"
-                        )
         with Session(target_engine) as db:
             owned_incidents = db.scalars(select(Incident).where(Incident.reporter_id.is_not(None))).all()
             old_user_ids = {incident.reporter_id for incident in owned_incidents}
@@ -194,7 +175,7 @@ def init_db(target_engine: Engine = engine) -> None:
                     db.flush()
                 reporters_by_user[user_id] = reporter
                 users_by_id[user_id] = user
-            now = datetime.now(timezone.utc).replace(tzinfo=None)
+            now = utc_now()
             for incident_record in owned_incidents:
                 previous_user_id = incident_record.reporter_id
                 reporter = reporters_by_user.get(previous_user_id)
@@ -221,15 +202,41 @@ def init_db(target_engine: Engine = engine) -> None:
                     ))
             db.commit()
 
-        if target_engine.dialect.name == "postgresql":
-            with target_engine.begin() as connection:
-                connection.exec_driver_sql(
-                    "ALTER TABLE incidents ADD CONSTRAINT fk_incidents_reporter_id_reporters "
-                    "FOREIGN KEY (reporter_id) REFERENCES reporters (id)"
-                )
-        elif target_engine.dialect.name == "sqlite":
-            with target_engine.begin() as connection:
-                connection.execute(text(
-                    "INSERT INTO accivoice_schema_state (key, applied_at) "
-                    "VALUES ('reporter_id_users_to_reporters', :applied_at)"
-                ), {"applied_at": datetime.now(timezone.utc).replace(tzinfo=None)})
+        with target_engine.begin() as connection:
+            connection.execute(text(
+                "INSERT INTO accivoice_schema_state (key, applied_at) "
+                "VALUES ('reporter_id_users_to_reporters', :applied_at)"
+            ), {"applied_at": utc_now()})
+
+    # A technical SQLite counter makes ID reservation atomic across concurrent
+    # local requests without introducing a domain model/table.
+    with target_engine.begin() as connection:
+        connection.exec_driver_sql(
+            "CREATE TABLE IF NOT EXISTS accivoice_sequences "
+            "(name VARCHAR(64) PRIMARY KEY, last_value INTEGER NOT NULL)"
+        )
+        connection.execute(text(
+            "INSERT INTO accivoice_sequences (name, last_value) "
+            "SELECT 'incident', COALESCE(MAX(CAST(SUBSTR(id, 5) AS INTEGER)), 1000) FROM incidents WHERE 1 "
+            "ON CONFLICT(name) DO UPDATE SET last_value = "
+            "MAX(accivoice_sequences.last_value, excluded.last_value)"
+        ))
+
+
+def verify_postgresql_schema(target_engine: Engine = engine) -> None:
+    """Fail fast when production starts before its Alembic migration is applied."""
+    if target_engine.dialect.name != "postgresql":
+        raise RuntimeError("PostgreSQL schema verification requires a PostgreSQL engine")
+    with target_engine.connect() as connection:
+        if not inspect(connection).has_table("alembic_version"):
+            raise RuntimeError("PostgreSQL schema is not initialized; run 'alembic upgrade head'")
+        revision = connection.scalar(text("SELECT version_num FROM alembic_version"))
+    from alembic.script import ScriptDirectory
+
+    migrations_path = Path(__file__).resolve().parents[1] / "migrations"
+    expected_heads = ScriptDirectory(str(migrations_path)).get_heads()
+    if revision not in expected_heads:
+        raise RuntimeError(
+            f"PostgreSQL schema revision is {revision!r}; expected one of {expected_heads!r}. "
+            "Run 'alembic upgrade head' before starting the application."
+        )
