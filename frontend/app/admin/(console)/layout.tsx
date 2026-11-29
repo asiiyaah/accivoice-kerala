@@ -10,6 +10,7 @@ import { useAuth } from "@/lib/auth";
 const NAV = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/hospitals", label: "Hospitals" },
+  { href: "/admin/police", label: "Police" },
 ];
 
 /** Admin console: system overview and hospital management. */

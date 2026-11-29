@@ -1,5 +1,5 @@
 /**
- * Admin: hospitals and hospital users.
+ * Admin: hospitals, hospital users and police officers.
  * Live mode uses /api/admin (admin JWT). Mock mode keeps hospitals in localStorage;
  * mock assignment of new reports uses these hospitals too, so the demo stays coherent.
  */
@@ -30,6 +30,39 @@ export interface HospitalUser {
   hospitalId: number;
   isActive: boolean;
 }
+
+/** A police officer account (signs in to the control room). */
+export interface PoliceUser {
+  id: string;
+  name: string;
+  email: string;
+  isActive: boolean;
+}
+
+/**
+ * Live mode: the backend doesn't have police-account endpoints yet. Raised when the
+ * route is missing so the UI can say so plainly instead of showing a raw error.
+ * Proposed API: GET/POST /api/admin/police-users, PATCH /api/admin/police-users/{id}.
+ */
+export class PoliceAdminUnavailableError extends Error {
+  constructor() {
+    super("Police accounts can't be managed on the server yet.");
+    this.name = "PoliceAdminUnavailableError";
+  }
+}
+
+/** FastAPI's generic answers for a route that doesn't exist. */
+const routeMissing = (e: unknown) => e instanceof Error && /^(Not Found|Method Not Allowed)$/.test(e.message);
+
+async function policeRequest<T>(path: string, init?: RequestInit): Promise<T> {
+  try {
+    return await request<T>(path, init);
+  } catch (e) {
+    throw routeMissing(e) ? new PoliceAdminUnavailableError() : e;
+  }
+}
+
+const toPoliceUser = (u: BackendUser): PoliceUser => ({ id: String(u.id), name: u.name, email: u.email, isActive: u.is_active });
 
 /** Backend rule for hospital staff passwords (HospitalUserCreate/Update). */
 export const STAFF_MIN_PASSWORD = 12;
@@ -194,6 +227,48 @@ export const adminApi = {
         await request<BackendUser>(`/api/admin/users/${encodeURIComponent(user.id)}`, { method: "PATCH", body: JSON.stringify(body) }),
       );
       return u;
+    }
+    const u = await authApi.updateStaff(user.id, patch);
+    return { ...user, name: u.name, email: u.email, isActive: u.isActive !== false };
+  },
+
+  // ---- Police officers ----------------------------------------------------------------
+
+  async listPoliceUsers(): Promise<PoliceUser[]> {
+    if (!USE_MOCK) return (await policeRequest<BackendUser[]>("/api/admin/police-users")).map(toPoliceUser);
+    return (await authApi.listUsers("police"))
+      .map((u) => ({ id: u.id, name: u.name, email: u.email, isActive: u.isActive !== false }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  },
+
+  async createPoliceUser(input: { name: string; email: string; password: string }): Promise<PoliceUser> {
+    if (input.password.length < STAFF_MIN_PASSWORD)
+      throw new Error(`Password must be at least ${STAFF_MIN_PASSWORD} characters.`);
+    const body = { name: input.name.trim(), email: input.email.trim().toLowerCase(), password: input.password };
+    if (!USE_MOCK)
+      return toPoliceUser(await policeRequest<BackendUser>("/api/admin/police-users", { method: "POST", body: JSON.stringify(body) }));
+    const u = await authApi.createStaff({ role: "police", ...body });
+    return { id: u.id, name: u.name, email: u.email, isActive: true };
+  },
+
+  async updatePoliceUser(
+    user: PoliceUser,
+    patch: { name?: string; email?: string; password?: string; isActive?: boolean },
+  ): Promise<PoliceUser> {
+    if (patch.password !== undefined && patch.password.length < STAFF_MIN_PASSWORD)
+      throw new Error(`Password must be at least ${STAFF_MIN_PASSWORD} characters.`);
+    if (!USE_MOCK) {
+      const body: Record<string, unknown> = {};
+      if (patch.name !== undefined) body.name = patch.name;
+      if (patch.email !== undefined) body.email = patch.email;
+      if (patch.password !== undefined) body.password = patch.password;
+      if (patch.isActive !== undefined) body.is_active = patch.isActive;
+      return toPoliceUser(
+        await policeRequest<BackendUser>(`/api/admin/police-users/${encodeURIComponent(user.id)}`, {
+          method: "PATCH",
+          body: JSON.stringify(body),
+        }),
+      );
     }
     const u = await authApi.updateStaff(user.id, patch);
     return { ...user, name: u.name, email: u.email, isActive: u.isActive !== false };
