@@ -1,6 +1,6 @@
 """Administration: hospitals, hospital staff, district admins and the audit log.
 
-Two admin levels:
+Two admin levels (police officer accounts are state-admin only):
 - ADMIN (state): everything, in every district; creates district admins.
 - DISTRICT_ADMIN: hospitals and hospital staff in their own district only.
 
@@ -340,6 +340,54 @@ def update_district_admin(
     changes = _apply_identity_update(db, user, values)
     if changes:
         audit.record(db, admin, _user_action("district_admin", changes), "user", user.id, user.district, changes)
+    _commit(db, "An account with this email already exists")
+    db.refresh(user)
+    return user
+
+
+# ---- Police officers (state admin only) -------------------------------------------------
+# Police accounts sign in to the statewide control room, so they carry no district.
+
+
+@router.get("/police-users", response_model=list[UserPublic])
+def list_police_users(db: Session = Depends(get_db), _: User = Depends(require_admin)) -> list[User]:
+    return list(db.scalars(select(User).where(User.role == "POLICE").order_by(User.name, User.id)).all())
+
+
+@router.post("/police-users", response_model=UserPublic, status_code=status.HTTP_201_CREATED)
+def create_police_user(
+    payload: HospitalUserCreate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> User:
+    email = payload.email.strip().lower()
+    auth_user_id = _new_staff_identity(db, email, payload.password, payload.name.strip())
+    user = User(name=payload.name.strip(), email=email, auth_user_id=auth_user_id, role="POLICE")
+    db.add(user)
+    try:
+        db.flush()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="An account with this email already exists") from exc
+    audit.record(db, admin, "police_user.created", "user", user.id, None, {"email": {"from": None, "to": email}})
+    _commit(db, "An account with this email already exists")
+    db.refresh(user)
+    return user
+
+
+@router.patch("/police-users/{user_id}", response_model=UserPublic)
+def update_police_user(
+    user_id: int,
+    payload: HospitalUserUpdate,
+    db: Session = Depends(get_db),
+    admin: User = Depends(require_admin),
+) -> User:
+    user = db.get(User, user_id)
+    if user is None or user.role != "POLICE":
+        raise HTTPException(status_code=404, detail="Police user not found")
+    changes = _apply_identity_update(db, user, payload.model_dump(exclude_unset=True))
+    if changes:
+        audit.record(db, admin, _user_action("police_user", changes), "user", user.id, None, changes)
     _commit(db, "An account with this email already exists")
     db.refresh(user)
     return user
