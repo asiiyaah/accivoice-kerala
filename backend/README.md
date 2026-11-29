@@ -204,8 +204,10 @@ Administration is split by district; emergency routing is not.
   action, target, district and before/after values. Passwords are recorded only as
   `"changed"`.
 
-Schema: Alembic revision `0003_district_admin_and_audit` (PostgreSQL); local SQLite is
-upgraded by `init_db`. Both backfill districts for existing hospitals and incidents.
+Schema: Alembic revision `0003_district_admin_and_audit` adds the district columns and
+`audit_log`, and fills in districts for existing hospitals and incidents. Run
+`alembic upgrade head` once after pulling; the API refuses to start until the database is
+at this revision.
 
 ## API
 
