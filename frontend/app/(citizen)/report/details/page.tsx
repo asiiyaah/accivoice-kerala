@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import FieldMic from "@/components/FieldMic";
 import Icon from "@/components/Icon";
 import SayAllMic from "@/components/SayAllMic";
 import ReportHeader from "@/components/ReportHeader";
@@ -11,7 +10,7 @@ import { createIncident, incidentCoords } from "@/lib/api";
 import { isEmail, isPhone, useAuth } from "@/lib/auth";
 import { useT } from "@/lib/i18n";
 import { useReport } from "@/lib/report-store";
-import { type ContactParts, looksLikeFullContact, parseContact, spokenEmail, spokenName, spokenPhone } from "@/lib/speech";
+import { type ContactParts, looksLikeFullContact, parseContact } from "@/lib/speech";
 
 const SAVED_KEY = "accivoice.contact.v1";
 
@@ -95,8 +94,13 @@ export default function ReporterDetails() {
     }
   }
 
-  const set = (k: keyof Contact) => (e: React.ChangeEvent<HTMLInputElement>) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
+  // Wispr Flow types a whole sentence into whichever field is focused: if a field suddenly
+  // receives "name + number/email", split it across the form.
+  const set = (k: keyof Contact) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    const value = e.target.value;
+    if (value.length - form[k].length > 8 && looksLikeFullContact(value)) applySpoken(value);
+    else setForm((f) => ({ ...f, [k]: value }));
+  };
 
   // One utterance → whichever of name / mobile / email it clearly contained.
   function applySpoken(said: string) {
@@ -115,13 +119,6 @@ export default function ReporterDetails() {
     );
   }
 
-  // Wispr Flow types a whole sentence into the focused field: if the name field suddenly
-  // receives "name + number/email", split it across the form.
-  const setName = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const value = e.target.value;
-    if (value.length - form.name.length > 8 && looksLikeFullContact(value)) applySpoken(value);
-    else setForm((f) => ({ ...f, name: value }));
-  };
 
   return (
     <main className="flex flex-1 flex-col">
@@ -169,17 +166,9 @@ export default function ReporterDetails() {
           noValidate
         >
           <Field label={t("details.name")} hint={t("details.nameHint")} error={touched ? errors.name : null}>
-            <span className="relative block">
-              <input value={form.name} onChange={setName} autoComplete="name" className={inputCls} placeholder={t("details.namePh")} />
-              <FieldMic
-                lang={lang === "ml" ? "ml-IN" : "en-IN"}
-                label={t("details.sayName")}
-                onResult={(said) => setForm((f) => ({ ...f, name: spokenName(said) }))}
-              />
-            </span>
+            <input value={form.name} onChange={set("name")} autoComplete="name" className={inputCls} placeholder={t("details.namePh")} />
           </Field>
           <Field label={t("details.mobile")} hint={t("details.mobileHint")} error={touched ? errors.phone : null}>
-            <span className="relative block">
             <input
               value={form.phone}
               onChange={set("phone")}
@@ -190,11 +179,8 @@ export default function ReporterDetails() {
               placeholder="98xxxxxxxx or +44…"
               aria-invalid={Boolean(touched && errors.phone)}
             />
-            <FieldMic lang="en-IN" label={t("details.sayPhone")} onResult={(said) => setForm((f) => ({ ...f, phone: spokenPhone(said) }))} />
-            </span>
           </Field>
           <Field label={t("details.email")} hint={t("details.emailHint")} error={touched ? errors.email : null}>
-            <span className="relative block">
             <input
               value={form.email}
               onChange={set("email")}
@@ -205,8 +191,6 @@ export default function ReporterDetails() {
               placeholder="you@example.com"
               aria-invalid={Boolean(touched && errors.email)}
             />
-            <FieldMic lang="en-IN" label={t("details.sayEmail")} onResult={(said) => setForm((f) => ({ ...f, email: spokenEmail(said) }))} />
-            </span>
           </Field>
 
           <label className="flex items-center gap-2.5 pt-1 text-sm text-ink-2">
@@ -248,7 +232,7 @@ export default function ReporterDetails() {
 }
 
 const inputCls =
-  "w-full rounded-xl border-2 border-line bg-card py-3.5 pl-4 pr-14 text-lg outline-none transition placeholder:text-ink-3/60 focus:border-ink aria-[invalid=true]:border-signal";
+  "w-full rounded-xl border-2 border-line bg-card px-4 py-3.5 text-lg outline-none transition placeholder:text-ink-3/60 focus:border-ink aria-[invalid=true]:border-signal";
 
 function Field({
   label,
