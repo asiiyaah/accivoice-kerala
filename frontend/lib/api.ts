@@ -31,7 +31,7 @@ import {
 
 import { MOCK_ANALYZE, USE_MOCK } from "./config";
 import { request } from "./http";
-import { getActiveRole, getToken } from "./session";
+import { getActiveRole, getToken, readSessions } from "./session";
 import { supabaseAuth } from "./supabase-auth";
 
 export { MOCK_ANALYZE, USE_MOCK };
@@ -422,9 +422,24 @@ function normalizeAnalysis(
 
 // ---- Control room ---------------------------------------------------------------
 
-export async function listIncidents(): Promise<Incident[]> {
-  if (USE_MOCK) return mockListIncidents();
-  return (await request<BackendIncident[]>("/api/incidents")).map(normalizeIncident);
+/**
+ * All incidents (police, state admin) or, for a district admin, only their district —
+ * the backend enforces that. `district` narrows the list further.
+ */
+export async function listIncidents(district?: string | null): Promise<Incident[]> {
+  if (USE_MOCK) {
+    const all = await mockListIncidents();
+    const scope = mockAdminScope() ?? district;
+    return scope ? all.filter((i) => i.district === scope) : all;
+  }
+  const q = district ? `?district=${encodeURIComponent(district)}` : "";
+  return (await request<BackendIncident[]>(`/api/incidents${q}`)).map(normalizeIncident);
+}
+
+/** Mock mode: a signed-in district admin's district, when the active area is the admin console. */
+function mockAdminScope(): string | null {
+  if (getActiveRole() !== "admin") return null;
+  return readSessions().admin?.user.district ?? null;
 }
 
 /** PATCH /api/incidents/{id}/response — set any response status / selected unit. */

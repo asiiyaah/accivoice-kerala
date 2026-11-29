@@ -8,13 +8,18 @@ import ReportHeader from "@/components/ReportHeader";
 import VoiceButton, { type VoiceLang } from "@/components/VoiceButton";
 import Waveform from "@/components/Waveform";
 import { SignInRequiredError, analyze } from "@/lib/api";
+import { useT } from "@/lib/i18n";
 import { useReport } from "@/lib/report-store";
 
 export default function Listening() {
   const router = useRouter();
+  const { t, lang: uiLang } = useT();
+
   const { report, ready, update } = useReport();
   const [text, setText] = useState("");
   const [lang, setLang] = useState<VoiceLang>("ml-IN");
+  // Speech recognition follows the interface language (still switchable here).
+  useEffect(() => setLang(uiLang === "ml" ? "ml-IN" : "en-IN"), [uiLang]);
   const [micOn, setMicOn] = useState(false);
   const [typing, setTyping] = useState(false); // text arriving (e.g. from Wispr Flow)
   const [seconds, setSeconds] = useState(0);
@@ -97,16 +102,16 @@ export default function Listening() {
             <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em]">
               <span className={`h-2 w-2 rounded-full ${active ? "animate-pulse bg-signal" : "bg-white/30"}`} />
               <span className={active ? "text-white" : "text-white/50"}>
-                {busy ? "Understanding" : active ? "Listening" : "Ready"}
+                {busy ? t("listen.understanding") : active ? t("listen.listening") : t("listen.ready")}
               </span>
             </p>
             <p className="font-mono text-xs text-white/40">
-              {micOn ? clock : `${words} word${words === 1 ? "" : "s"}`}
+              {micOn ? clock : words === 1 ? t("listen.word") : t("listen.words", { n: words })}
             </p>
           </div>
 
           <h1 className="mt-3 font-display text-[32px] font-bold leading-[1.05] tracking-tight">
-            {text ? "Keep going, or tap Done." : "What happened?"}
+            {text ? t("listen.keepGoing") : t("listen.what")}
           </h1>
 
           <div className="mt-5">
@@ -122,36 +127,35 @@ export default function Listening() {
               setText(e.target.value);
               pulse();
             }}
-            placeholder="Start speaking — your words appear here…"
+            placeholder={t("listen.placeholder")}
             className="mt-5 min-h-44 flex-1 resize-none bg-transparent font-display text-[22px] leading-snug text-white caret-signal outline-none placeholder:text-white/25"
           />
 
           <p className="mt-2 flex items-start gap-2 rounded-xl border border-night-line bg-night-2 px-3 py-2.5 text-xs leading-relaxed text-white/55">
             <Icon name="mic" className="mt-px h-3.5 w-3.5 shrink-0 text-hazard" />
             <span>
-              <b className="text-white/80">Using Wispr Flow?</b> Hold your dictation key and speak — the
-              text lands here. Otherwise, tap the mic.
+              <b className="text-white/80">{t("listen.wisprQ")}</b> {t("listen.wisprA")}
             </span>
           </p>
 
           {error && (
             <div role="alert" className="mt-3 rounded-xl bg-signal/15 p-3 text-sm font-medium text-red-200">
-              <p>{error}</p>
+              <p>{needsSignIn ? t("listen.signInNeeded") : error}</p>
               {needsSignIn && (
                 <>
-                  <p className="mt-1 text-red-200/80">What you said is kept. If someone is in danger, call 112 now.</p>
+                  <p className="mt-1 text-red-200/80">{t("listen.kept")}</p>
                   <div className="mt-2.5 flex gap-2">
                     <Link
                       href="/login?next=/report/listening"
                       className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-night"
                     >
-                      Sign in
+                      {t("common.signIn")}
                     </Link>
                     <Link href="/create-account" className="rounded-lg border border-white/30 px-3 py-2 text-xs font-bold text-white">
-                      Create account
+                      {t("listen.createAccount")}
                     </Link>
                     <a href="tel:112" className="ml-auto rounded-lg bg-signal px-3 py-2 text-xs font-bold text-white">
-                      Call 112
+                      {t("common.call112")}
                     </a>
                   </div>
                 </>
@@ -176,11 +180,11 @@ export default function Listening() {
           >
             {busy ? (
               <>
-                <Spinner /> Understanding…
+                <Spinner /> {t("listen.understandingDots")}
               </>
             ) : (
               <>
-                Done speaking <Icon name="arrow" className="h-5 w-5" />
+                {t("listen.done")} <Icon name="arrow" className="h-5 w-5" />
               </>
             )}
           </button>
@@ -194,7 +198,7 @@ export default function Listening() {
             }}
             className="mt-3 self-center text-xs font-semibold text-white/40 underline-offset-4 hover:underline"
           >
-            Clear and start over
+            {t("listen.clear")}
           </button>
         )}
       </main>
@@ -215,12 +219,13 @@ function LangToggle({
   onChange: (l: VoiceLang) => void;
   disabled?: boolean;
 }) {
+  const { t } = useT();
   const opts: { value: VoiceLang; label: string }[] = [
     { value: "ml-IN", label: "മലയാളം" },
     { value: "en-IN", label: "English" },
   ];
   return (
-    <div role="radiogroup" aria-label="Speech language" className="flex rounded-full bg-night-2 p-1 text-xs ring-1 ring-night-line">
+    <div role="radiogroup" aria-label={t("listen.speechLang")} className="flex rounded-full bg-night-2 p-1 text-xs ring-1 ring-night-line">
       {opts.map((o) => (
         <button
           key={o.value}

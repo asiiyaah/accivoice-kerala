@@ -7,18 +7,20 @@ import LocationChip from "@/components/LocationChip";
 import { Brand } from "@/components/ReportHeader";
 import { USE_MOCK } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { LanguageToggle, useT } from "@/lib/i18n";
 import { useReport } from "@/lib/report-store";
 
 const HOW = [
-  { n: "01", t: "Speak", d: "Malayalam, Manglish or English" },
-  { n: "02", t: "Check", d: "Confirm what we understood" },
-  { n: "03", t: "Help moves", d: "Police, ambulance, hospital" },
-];
+  { n: "01", t: "home.how1t", d: "home.how1d" },
+  { n: "02", t: "home.how2t", d: "home.how2d" },
+  { n: "03", t: "home.how3t", d: "home.how3d" },
+] as const;
 
 export default function Home() {
   const router = useRouter();
   const { report, reset } = useReport();
   const { user } = useAuth("reporter");
+  const { t } = useT();
 
   function startReport() {
     reset();
@@ -29,20 +31,21 @@ export default function Home() {
     <main className="flex flex-1 flex-col">
       <header className="flex items-center justify-between">
         <span className="lg:hidden"><Brand /></span>
-        <span className="hidden text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3 lg:inline">Report an accident</span>
+        <span className="hidden text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3 lg:inline">{t("home.eyebrow")}</span>
         <span className="flex items-center gap-2">
           <span
             title={USE_MOCK ? "Demo mode — simulated data" : "Connected to live backend"}
-            className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2"
+            className="hidden items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2 min-[400px]:inline-flex"
           >
             <span className="h-1.5 w-1.5 rounded-full bg-go" />
-            {USE_MOCK ? "Demo" : "Live"}
+            {USE_MOCK ? t("common.demo") : t("common.live")}
           </span>
+          <LanguageToggle />
           <Link
             href={user?.role === "reporter" ? "/reporter" : "/reporter/login"}
             className="rounded-full bg-ink px-3 py-1.5 text-xs font-bold text-white"
           >
-            {user?.role === "reporter" ? "My reports" : "Sign in"}
+            {user?.role === "reporter" ? t("common.myReports") : t("common.signIn")}
           </Link>
         </span>
       </header>
@@ -54,15 +57,14 @@ export default function Home() {
           കണ്ടോ?
         </p>
         <h1 className="mt-3 max-w-[18rem] text-lg font-medium leading-snug text-ink-2 lg:mt-0">
-          Saw an accident? <span className="text-ink">Just say what you see.</span> We&apos;ll get the
-          right help moving.
+          {t("home.subA")} <span className="text-ink">{t("home.subB")}</span> {t("home.subC")}
         </h1>
         <div className="mt-4">
           <LocationChip />
         </div>
       </section>
 
-      <section className="relative my-8 flex flex-1 items-center justify-center">
+      <section className="relative my-8 flex flex-1 items-center justify-center overflow-x-clip">
         <span className="absolute h-64 w-64 animate-ring rounded-full border-2 border-signal/40" aria-hidden />
         <span
           className="absolute h-64 w-64 animate-ring rounded-full border-2 border-signal/40 [animation-delay:-1.2s]"
@@ -77,11 +79,11 @@ export default function Home() {
             <Icon name="mic" className="h-9 w-9" strokeWidth={2.2} />
           </span>
           <span className="font-display text-[30px] font-bold leading-none tracking-tight">
-            Report
+            {t("home.btn1")}
             <br />
-            accident
+            {t("home.btn2")}
           </span>
-          <span className="text-xs font-bold uppercase tracking-[0.18em] text-white/75">Tap &amp; speak</span>
+          <span className="text-xs font-bold uppercase tracking-[0.18em] text-white/75">{t("home.tap")}</span>
         </button>
       </section>
 
@@ -89,8 +91,8 @@ export default function Home() {
         {HOW.map((h) => (
           <li key={h.n} className="rounded-xl border border-line bg-card/70 p-3">
             <p className="font-mono text-[11px] font-bold text-signal">{h.n}</p>
-            <p className="mt-1 text-sm font-bold leading-tight">{h.t}</p>
-            <p className="mt-0.5 text-[11px] leading-snug text-ink-3">{h.d}</p>
+            <p className="mt-1 text-sm font-bold leading-tight">{t(h.t)}</p>
+            <p className="mt-0.5 text-[11px] leading-snug text-ink-3">{t(h.d)}</p>
           </li>
         ))}
       </ol>
@@ -101,10 +103,10 @@ export default function Home() {
           className="mt-3 flex items-center justify-between rounded-xl bg-ink px-4 py-3.5 text-white"
         >
           <span className="text-sm">
-            Your report <span className="font-mono font-bold text-hazard">{report.incidentId}</span>
+            {t("home.yourReport")} <span className="font-mono font-bold text-hazard">{report.incidentId}</span>
           </span>
           <span className="inline-flex items-center gap-1 text-sm font-bold">
-            Track <Icon name="arrow" className="h-4 w-4" />
+            {t("home.track")} <Icon name="arrow" className="h-4 w-4" />
           </span>
         </Link>
       )}
@@ -116,8 +118,8 @@ export default function Home() {
         <span className="hazard w-3 shrink-0" aria-hidden />
         <span className="flex flex-1 items-center justify-between px-4 py-3">
           <span className="text-sm text-ink-2">
-            Someone in immediate danger?
-            <span className="block font-bold text-ink">Call emergency services</span>
+            {t("common.dangerQ")}
+            <span className="block font-bold text-ink">{t("common.dangerA")}</span>
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-ink px-3 py-2 font-mono text-lg font-bold text-white">
             <Icon name="phone" className="h-4 w-4" /> 112

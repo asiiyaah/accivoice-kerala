@@ -1,3 +1,4 @@
+import { LanguageProvider } from "@/lib/i18n";
 import ActiveRole from "@/components/ActiveRole";
 import CitizenAside from "@/components/CitizenAside";
 import OfflineBanner from "@/components/OfflineBanner";
@@ -8,6 +9,7 @@ import OfflineBanner from "@/components/OfflineBanner";
  */
 export default function CitizenLayout({ children }: { children: React.ReactNode }) {
   return (
+    <LanguageProvider>
     <div className="grain min-h-dvh bg-paper text-ink">
       <ActiveRole role="reporter" />
       <OfflineBanner />
@@ -18,5 +20,6 @@ export default function CitizenLayout({ children }: { children: React.ReactNode 
         </div>
       </div>
     </div>
+    </LanguageProvider>
   );
 }

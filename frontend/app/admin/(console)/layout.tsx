@@ -6,10 +6,15 @@ import Icon from "@/components/Icon";
 import RequireRole from "@/components/RequireRole";
 import { USE_MOCK } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
+import { districtName } from "@/lib/districts";
 
+/** Tabs; `state` = only the state admin (all districts) sees it. */
 const NAV = [
   { href: "/admin", label: "Overview" },
   { href: "/admin/hospitals", label: "Hospitals" },
+  { href: "/admin/police", label: "Police", state: true },
+  { href: "/admin/district-admins", label: "District admins", state: true },
+  { href: "/admin/audit", label: "Audit log" },
 ];
 
 /** Admin console: system overview and hospital management. */
@@ -29,7 +34,7 @@ function TopBar() {
   return (
     <header className="sticky top-0 z-[1100] border-b border-night-line bg-[#0b0a08]/95 backdrop-blur">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 md:px-8">
-        <div className="flex items-center gap-5">
+        <div className="contents md:flex md:min-w-0 md:items-center md:gap-5">
           <Link href="/admin" className="flex items-center gap-2.5">
             <span className="grid h-9 w-9 place-items-center rounded-[10px] bg-white text-night">
               <Icon name="police" className="h-5 w-5" strokeWidth={2.2} />
@@ -39,15 +44,15 @@ function TopBar() {
               <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">Admin</span>
             </span>
           </Link>
-          <nav className="flex gap-1" aria-label="Admin">
-            {NAV.map((n) => {
+          <nav className="order-last -mx-1 flex w-full gap-1 overflow-x-auto px-1 pb-1 md:order-none md:mx-0 md:w-auto md:p-0" aria-label="Admin">
+            {NAV.filter((n) => !n.state || !user?.district).map((n) => {
               const on = n.href === "/admin" ? path === "/admin" : path.startsWith(n.href);
               return (
                 <Link
                   key={n.href}
                   href={n.href}
                   aria-current={on ? "page" : undefined}
-                  className={`rounded-lg px-3 py-2 text-sm font-semibold ${on ? "bg-white text-night" : "text-white/60 hover:text-white"}`}
+                  className={`shrink-0 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold ${on ? "bg-white text-night" : "text-white/60 hover:text-white"}`}
                 >
                   {n.label}
                 </Link>
@@ -61,6 +66,14 @@ function TopBar() {
               Demo data
             </span>
           )}
+          <span
+            className={`rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${
+              user?.district ? "bg-sky-500/15 text-sky-300" : "bg-white/10 text-white/70"
+            }`}
+            title={user?.district ? "You manage this district only" : "You manage every district"}
+          >
+            {user?.district ? `${districtName(user.district)} district admin` : "State admin · all districts"}
+          </span>
           <span className="hidden text-right text-xs sm:block">
             <span className="block font-semibold">{user?.name}</span>
             <span className="text-white/40">{user?.email}</span>

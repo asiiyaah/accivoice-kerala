@@ -23,6 +23,7 @@ from app.time_utils import utc_now
 
 MIGRATIONS_DIR = Path(__file__).parents[1] / "migrations"
 ALEMBIC_INI = MIGRATIONS_DIR.parent / "alembic.ini"
+HEAD_REVISION = "0003_district_admin_and_audit"
 
 
 def migration_config(database_url: str) -> Config:
@@ -68,7 +69,7 @@ def test_supabase_auth_migration_adds_identity_and_preserves_legacy_data(postgre
     command.downgrade(config, "0001_initial")
     command.upgrade(config, "head")
     with engine.connect() as connection:
-        assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0002_supabase_auth_identity"
+        assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == HEAD_REVISION
     engine.dispose()
 
 
@@ -77,8 +78,9 @@ def test_all_orm_tables_compile_for_postgresql():
         table.name: str(CreateTable(table).compile(dialect=postgresql.dialect()))
         for table in Base.metadata.sorted_tables
     }
-    assert len(rendered) == 7
+    assert len(rendered) == 8
     assert "JSON" in rendered["incidents"]
+    assert "JSON" in rendered["audit_log"]
     assert "ck_users_hospital_role_membership" in rendered["users"]
     assert "ON DELETE CASCADE" in rendered["incident_events"]
     assert "ON DELETE CASCADE" in rendered["guest_tracking_credentials"]
@@ -123,10 +125,13 @@ def test_alembic_initial_revision_creates_and_downgrades_postgresql_schema(postg
     with engine.connect() as connection:
         assert connection.exec_driver_sql("SELECT to_regclass('incident_id_seq')").scalar() == "incident_id_seq"
     assert inspect(engine).get_check_constraints("users")[0]["name"] == "ck_users_hospital_role_membership"
+    for table in ("users", "hospitals", "incidents"):
+        assert "district" in {column["name"] for column in inspect(engine).get_columns(table)}
+    assert "audit_log" in inspect(engine).get_table_names()
     command.downgrade(config, "base")
     command.upgrade(config, "head")
     with engine.connect() as connection:
-        assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == "0002_supabase_auth_identity"
+        assert connection.exec_driver_sql("SELECT version_num FROM alembic_version").scalar() == HEAD_REVISION
     engine.dispose()
 
 

@@ -99,6 +99,9 @@ export interface Incident {
   reporter_phone?: string | null;
   reporter_email?: string | null;
 
+  /** Kerala district code where it happened (viewing/reporting only — never routing). */
+  district?: string | null;
+
   created_at: string;
   updated_at: string;
 

@@ -7,6 +7,7 @@ import ReportHeader from "@/components/ReportHeader";
 import LocationChip from "@/components/LocationChip";
 import { createIncident, incidentCoords } from "@/lib/api";
 import { isEmail, isPhone, useAuth } from "@/lib/auth";
+import { useT } from "@/lib/i18n";
 import { useReport } from "@/lib/report-store";
 
 const SAVED_KEY = "accivoice.contact.v1";
@@ -14,6 +15,7 @@ const SAVED_KEY = "accivoice.contact.v1";
 type Contact = { name: string; phone: string; email: string };
 
 export default function ReporterDetails() {
+  const { t } = useT();
   const router = useRouter();
   const { report, ready, update } = useReport();
   const { user } = useAuth("reporter");
@@ -48,9 +50,9 @@ export default function ReporterDetails() {
 
   // The backend needs all three to file the report and send the tracking link.
   const errors = {
-    name: !form.name.trim() ? "Enter your name" : null,
-    phone: !form.phone.trim() ? "Enter your phone number" : !isPhone(form.phone) ? "Enter a valid phone number" : null,
-    email: !form.email.trim() ? "Enter your email" : !isEmail(form.email) ? "Enter a valid email address" : null,
+    name: !form.name.trim() ? t("details.errName") : null,
+    phone: !form.phone.trim() ? t("details.errPhone") : !isPhone(form.phone) ? t("details.errPhoneBad") : null,
+    email: !form.email.trim() ? t("details.errEmail") : !isEmail(form.email) ? t("details.errEmailBad") : null,
   };
   const invalid = Boolean(errors.name || errors.phone || errors.email);
   // Without a map position the report still goes through — responders just can't
@@ -94,12 +96,12 @@ export default function ReporterDetails() {
 
   return (
     <main className="flex flex-1 flex-col">
-      <ReportHeader back={{ href: "/report/review", label: "Back" }} step={2} />
+      <ReportHeader back={{ href: "/report/review", label: t("common.back") }} step={2} />
 
       <section className="mt-8 flex-1 animate-rise">
-        <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight">Almost done.</h1>
+        <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight">{t("details.title")}</h1>
         <p className="mt-1.5 text-ink-2">
-          So we can send your tracking link — and responders can reach you if they need directions.
+          {t("details.sub")}
         </p>
 
         <div className="mt-5 flex items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3 text-sm">
@@ -111,8 +113,7 @@ export default function ReporterDetails() {
         {unpinned && (
           <div className="mt-3 space-y-3 rounded-2xl border border-hazard bg-hazard-soft p-4 text-sm">
             <p>
-              <b>We can&apos;t pin &ldquo;{analysis.location}&rdquo; on the map.</b> You can still send the report — sharing
-              your location helps responders find it and assign the nearest hospital.
+              <b>{t("details.unpinnedQ", { place: analysis.location ?? "" })}</b> {t("details.unpinnedA")}
             </p>
             <LocationChip />
           </div>
@@ -126,10 +127,10 @@ export default function ReporterDetails() {
           }}
           noValidate
         >
-          <Field label="Name" hint="So responders know who reported it" error={touched ? errors.name : null}>
-            <input value={form.name} onChange={set("name")} autoComplete="name" className={inputCls} placeholder="Your name" />
+          <Field label={t("details.name")} hint={t("details.nameHint")} error={touched ? errors.name : null}>
+            <input value={form.name} onChange={set("name")} autoComplete="name" className={inputCls} placeholder={t("details.namePh")} />
           </Field>
-          <Field label="Mobile" hint="Responders may call you for directions" error={touched ? errors.phone : null}>
+          <Field label={t("details.mobile")} hint={t("details.mobileHint")} error={touched ? errors.phone : null}>
             <input
               value={form.phone}
               onChange={set("phone")}
@@ -141,7 +142,7 @@ export default function ReporterDetails() {
               aria-invalid={Boolean(touched && errors.phone)}
             />
           </Field>
-          <Field label="Email" hint="We'll send your tracking link here" error={touched ? errors.email : null}>
+          <Field label={t("details.email")} hint={t("details.emailHint")} error={touched ? errors.email : null}>
             <input
               value={form.email}
               onChange={set("email")}
@@ -161,12 +162,12 @@ export default function ReporterDetails() {
               onChange={(e) => setRemember(e.target.checked)}
               className="h-4 w-4 accent-[var(--color-ink)]"
             />
-            Remember these details on this device
+            {t("details.remember")}
           </label>
 
           {error && (
             <p role="alert" className="rounded-xl bg-signal-soft p-3 text-sm font-medium text-signal-deep">
-              {error} Your report was <b>not</b> sent — please try again. If someone is in danger, call 112.
+              {error} {t("details.notSent")}
             </p>
           )}
 
@@ -175,9 +176,9 @@ export default function ReporterDetails() {
             disabled={busy}
             className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-go py-[18px] text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.2)] transition active:translate-y-px disabled:opacity-60"
           >
-            {busy ? "Sending report…" : (
+            {busy ? t("details.sending") : (
               <>
-                <Icon name="check" className="h-5 w-5" strokeWidth={2.6} /> Submit report
+                <Icon name="check" className="h-5 w-5" strokeWidth={2.6} /> {t("details.submit")}
               </>
             )}
           </button>
@@ -186,7 +187,7 @@ export default function ReporterDetails() {
       </section>
 
       <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-3">
-        Used for your tracking link and for responders to contact you. Hospitals don&apos;t see your contact details.
+        {t("details.privacy")}
       </p>
     </main>
   );
@@ -206,11 +207,12 @@ function Field({
   error?: string | null;
   children: React.ReactNode;
 }) {
+  const { t } = useT();
   return (
     <label className="block">
       <span className="flex items-baseline justify-between">
         <span className="text-sm font-bold">{label}</span>
-        <span className="text-[11px] text-ink-3">required</span>
+        <span className="text-[11px] text-ink-3">{t("details.required")}</span>
       </span>
       <span className="mt-1.5 block">{children}</span>
       <span className={`mt-1 block text-xs ${error ? "font-semibold text-signal" : "text-ink-3"}`}>{error ?? hint}</span>

@@ -50,6 +50,25 @@ export const supabaseAuth = {
     return data.session;
   },
 
+  /** Email a password-recovery link that returns to `redirectTo` with a recovery session. */
+  async requestPasswordReset(email: string, redirectTo: string): Promise<void> {
+    const { error } = await client().auth.resetPasswordForEmail(email, { redirectTo });
+    if (error) throw new Error(error.message);
+  },
+
+  /** Set a new password for the signed-in (or recovery-session) user, optionally updating metadata. */
+  async updatePassword(password: string, data?: Record<string, unknown>): Promise<void> {
+    const { error } = await client().auth.updateUser({ password, ...(data ? { data } : {}) });
+    if (error) throw new Error(error.message);
+  },
+
+  /** The signed-in identity's metadata (e.g. password_set). */
+  async getUserMetadata(): Promise<Record<string, unknown> | null> {
+    const { data, error } = await client().auth.getUser();
+    if (error) return null;
+    return (data.user?.user_metadata as Record<string, unknown>) ?? null;
+  },
+
   async signOut(): Promise<void> {
     const { error } = await client().auth.signOut();
     if (error) throw new Error(error.message);

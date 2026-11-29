@@ -2,6 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
+import ChangePasswordGate from "@/components/ChangePasswordGate";
 import { type Role, useAuth } from "@/lib/auth";
 import { setActiveRole } from "@/lib/session";
 
@@ -36,5 +37,7 @@ export default function RequireRole({
       </div>
     );
   }
+  // Staff on an admin-issued temporary password must replace it first.
+  if (user.mustChangePassword) return <ChangePasswordGate role={role} />;
   return <>{children}</>;
 }

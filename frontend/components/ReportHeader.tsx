@@ -1,7 +1,10 @@
+"use client";
+
+import { LanguageToggle, useT } from "@/lib/i18n";
 import Link from "next/link";
 import Icon from "./Icon";
 
-const STEPS = ["Speak", "Check", "Details", "Sent"] as const;
+const STEPS = ["step.speak", "step.check", "step.details", "step.sent"] as const;
 
 /** Back link + 4-step progress used across the /report screens. */
 export default function ReportHeader({
@@ -9,13 +12,17 @@ export default function ReportHeader({
   step,
   tone = "light",
   right,
+  hideLang,
 }: {
   back?: { href: string; label?: string };
   step?: 0 | 1 | 2 | 3;
   tone?: "light" | "dark";
   right?: React.ReactNode;
+  /** Hide the interface-language switch (e.g. where another language control sits). */
+  hideLang?: boolean;
 }) {
   const dark = tone === "dark";
+  const { t } = useT();
   return (
     <header className="space-y-4">
       <div className="flex h-10 items-center justify-between">
@@ -26,15 +33,18 @@ export default function ReportHeader({
               dark ? "text-white/70 hover:text-white" : "text-ink-2 hover:text-ink"
             }`}
           >
-            <Icon name="back" className="h-4 w-4" /> {back.label ?? "Back"}
+            <Icon name="back" className="h-4 w-4" /> {back.label ?? t("common.back")}
           </Link>
         ) : (
           <span />
         )}
-        {right}
+        <span className="flex items-center gap-2">
+          {right}
+          {!hideLang && !dark && <LanguageToggle />}
+        </span>
       </div>
       {step !== undefined && (
-        <ol className="grid grid-cols-4 gap-1.5" aria-label={`Step ${step + 1} of 4`}>
+        <ol className="grid grid-cols-4 gap-1.5" aria-label={t("step.of", { n: step + 1 })}>
           {STEPS.map((s, i) => (
             <li key={s} className="space-y-1.5">
               <div
@@ -47,7 +57,7 @@ export default function ReportHeader({
                   i === step ? (dark ? "text-white" : "text-ink") : dark ? "text-white/35" : "text-ink-3"
                 }`}
               >
-                {i + 1}. {s}
+                {i + 1}. {t(s)}
               </p>
             </li>
           ))}

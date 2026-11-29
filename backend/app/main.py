@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import settings
 from app.database import verify_postgresql_schema
 from app.routes.auth import router as auth_router
-from app.routes.admin import router as admin_router
+from app.routes.admin import districts_router, router as admin_router
 from app.routes.analyze import router as analyze_router
 from app.routes.hospital import router as hospital_router
 from app.routes.incidents import router as incidents_router, tracking_router
@@ -34,6 +34,7 @@ app.include_router(tracking_router)
 app.include_router(response_router)
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(districts_router)
 app.include_router(hospital_router)
 app.include_router(analyze_router)
 

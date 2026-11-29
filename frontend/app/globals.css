@@ -140,3 +140,8 @@
 .leaflet-control-attribution a {
   color: rgb(255 255 255 / 0.6) !important;
 }
+
+/* Malayalam: wide letter-spacing (used for small English caps) splits conjuncts. */
+html[lang="ml"] body * {
+  letter-spacing: normal !important;
+}

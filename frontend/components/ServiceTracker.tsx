@@ -1,5 +1,7 @@
+"use client";
+
 import Icon, { type IconName } from "./Icon";
-import { statusLabel } from "./StatusBadge";
+import { useT } from "@/lib/i18n";
 
 /** Ordered stages for each responder; index = progress. */
 export const STAGES = {
@@ -27,21 +29,15 @@ export default function ServiceTracker({
   /** Hospital starts as NOT_REQUIRED until the ambulance is moving; show it as pending. */
   pendingWhenNotRequired?: boolean;
 }) {
+  const { t, status: statusText } = useT();
   const effective = status === "NOT_REQUIRED" && pendingWhenNotRequired ? "PENDING" : status;
   const off = effective === "NOT_REQUIRED";
   const idx = Math.max(0, stages.indexOf(effective));
   const done = DONE.has(effective);
   const moving = !off && !done && idx > 0;
 
-  const label = off
-    ? "Not needed"
-    : effective === "PENDING"
-      ? "Waiting"
-      : effective === "BLOCKED"
-        ? "Road blocked"
-        : effective === "NORMAL"
-          ? "Traffic normal"
-          : statusLabel(effective);
+  // Witness wording; English in staff areas (no language provider there).
+  const label = off ? t("st.NOT_REQUIRED") : effective === "PENDING" ? t("st.WAITING") : statusText(effective);
   const tone = off ? "text-ink-3" : done ? "text-go" : moving ? "text-move" : "text-ink-2";
   const fill = done ? "bg-go" : "bg-move";
 

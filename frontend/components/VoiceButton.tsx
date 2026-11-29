@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/lib/i18n";
 /**
  * Basic mic button using the browser Web Speech API.
  * Primary voice input is Wispr Flow, which types into whatever text field is
@@ -57,6 +58,7 @@ export default function VoiceButton({
   tone = "light",
 }: Props) {
   const [supported, setSupported] = useState(true);
+  const { t } = useT();
   const [listening, setListening] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const recRef = useRef<Recognition | null>(null);
@@ -88,8 +90,8 @@ export default function VoiceButton({
       onTranscript((finalRef.current + interim).trim());
     };
     rec.onerror = (e) => {
-      if (e.error === "not-allowed") setError("Microphone permission denied");
-      else if (e.error !== "no-speech" && e.error !== "aborted") setError("Couldn't hear that — try again");
+      if (e.error === "not-allowed") setError(t("voice.denied"));
+      else if (e.error !== "no-speech" && e.error !== "aborted") setError(t("voice.retry"));
     };
     rec.onend = () => setListening(false);
     recRef.current = rec;
@@ -113,7 +115,7 @@ export default function VoiceButton({
         type="button"
         onClick={listening ? stop : start}
         aria-pressed={listening}
-        aria-label={listening ? "Stop listening" : label ?? "Start speaking"}
+        aria-label={listening ? t("voice.stop") : label ?? t("voice.start")}
         className={`relative grid ${lg ? "h-24 w-24" : "h-14 w-14"} place-items-center rounded-full transition active:scale-95 ${
           listening
             ? "bg-signal text-white shadow-[0_0_0_6px_rgb(226_50_31/0.25)]"
@@ -136,7 +138,7 @@ export default function VoiceButton({
       </button>
       {lg && (
         <span className={`text-sm font-semibold ${dark ? "text-white/60" : "text-ink-2"}`}>
-          {listening ? "Listening — tap to stop" : label ?? "Tap to speak"}
+          {listening ? t("voice.listening") : label ?? t("voice.tap")}
         </span>
       )}
       {error && <span className="text-sm font-semibold text-signal">{error}</span>}

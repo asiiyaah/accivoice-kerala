@@ -4,20 +4,31 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import Icon from "@/components/Icon";
 import { PageHeader, Panel, PriorityTag, StatusText } from "@/components/control/ui";
-import { type Hospital, adminApi } from "@/lib/admin";
+import DistrictSelect from "@/components/admin/DistrictSelect";
+import { type DistrictAdmin, type Hospital, adminApi } from "@/lib/admin";
+import { useAuth } from "@/lib/auth";
+import { DISTRICTS, districtName } from "@/lib/districts";
 import { timeAgo } from "@/lib/format";
 import { isActive, useIncidents, useNow } from "@/lib/hooks";
 
 export default function AdminOverview() {
-  const { data: incidents, error, updatedAt } = useIncidents();
-  const [hospitals, setHospitals] = useState<Hospital[] | null>(null);
+  // District admins: the backend already returns only their district.
+  const { data: allIncidents, error, updatedAt } = useIncidents();
+  const [allHospitals, setHospitals] = useState<Hospital[] | null>(null);
+  const [admins, setAdmins] = useState<DistrictAdmin[] | null>(null);
   const [hError, setHError] = useState<string | null>(null);
   const now = useNow(15000);
+  const { user } = useAuth("admin");
+  const stateAdmin = !user?.district;
+  const [district, setDistrict] = useState("");
 
   useEffect(() => {
     adminApi.listHospitals().then(setHospitals).catch((e) => setHError(e instanceof Error ? e.message : "Couldn't load hospitals"));
-  }, []);
+    if (stateAdmin) adminApi.listDistrictAdmins().then(setAdmins).catch(() => setAdmins([]));
+  }, [stateAdmin]);
 
+  const incidents = allIncidents && district ? allIncidents.filter((i) => i.district === district) : allIncidents;
+  const hospitals = allHospitals && district ? allHospitals.filter((h) => h.district === district) : allHospitals;
   const active = (incidents ?? []).filter(isActive);
   const awaiting = active.filter((i) => i.hospital_status === "NOTIFIED");
   const declined = active.filter((i) => i.hospital_status === "DECLINED");
@@ -29,7 +40,13 @@ export default function AdminOverview() {
   return (
     <>
       <div className="-mx-4 md:-mx-8">
-        <PageHeader eyebrow="System overview" title="Admin dashboard" updatedAt={updatedAt} error={error} />
+        <PageHeader
+          eyebrow={stateAdmin ? (district ? `${districtName(district)} district` : "All districts") : `${districtName(user?.district)} district`}
+          title="Admin dashboard"
+          updatedAt={updatedAt}
+          error={error}
+          right={stateAdmin ? <DistrictSelect value={district} onChange={setDistrict} allLabel="All districts" label="Filter by district" /> : undefined}
+        />
       </div>
 
       <div className="mt-6 grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -38,6 +55,41 @@ export default function AdminOverview() {
         <Stat label="Awaiting hospital" value={awaiting.length} tone={awaiting.length ? "hazard" : undefined} />
         <Stat label="Declined / unassigned" value={declined.length + unassigned.length} tone={declined.length + unassigned.length ? "signal" : undefined} />
       </div>
+
+      {stateAdmin && !district && (
+        <Panel title="By district" className="mt-6" bodyClassName="overflow-x-auto">
+          <table className="w-full min-w-[620px] text-left text-sm">
+            <thead className="text-[11px] font-bold uppercase tracking-[0.12em] text-white/40">
+              <tr>
+                <th className="py-2 pr-4">District</th>
+                <th className="py-2 pr-4">Hospitals active</th>
+                <th className="py-2 pr-4">Active incidents</th>
+                <th className="py-2 pr-4">Awaiting hospital</th>
+                <th className="py-2">District admin</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-night-line">
+              {DISTRICTS.map((d) => {
+                const hs = (allHospitals ?? []).filter((h) => h.district === d.code);
+                const inc = (allIncidents ?? []).filter((i) => i.district === d.code && isActive(i));
+                const waiting = inc.filter((i) => i.hospital_status === "NOTIFIED").length;
+                const admin = (admins ?? []).find((a) => a.district === d.code && a.isActive);
+                return (
+                  <tr key={d.code} className="cursor-pointer hover:bg-white/5" onClick={() => setDistrict(d.code)}>
+                    <td className="py-2 pr-4 font-semibold">{d.name}</td>
+                    <td className={`py-2 pr-4 ${hs.length && !hs.some((h) => h.active) ? "text-red-300" : ""}`}>
+                      {hs.filter((h) => h.active).length}/{hs.length}
+                    </td>
+                    <td className="py-2 pr-4">{inc.length || <span className="text-white/30">0</span>}</td>
+                    <td className={`py-2 pr-4 ${waiting ? "font-bold text-hazard" : "text-white/30"}`}>{waiting}</td>
+                    <td className="py-2 text-xs">{admin ? admin.name : <span className="text-hazard">None — state admin covers</span>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </Panel>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_360px]">
         <Panel title="Active incidents" bodyClassName="max-h-[520px] overflow-y-auto">

@@ -758,6 +758,13 @@ http://localhost:8000/docs
 
 ---
 
+# 🎬 Live Demo
+
+See **[DEMO.md](DEMO.md)** for the 3-minute presentation script, the demo sign-ins for each
+role (police, hospital, state admin, district admin) and what to do if something goes wrong.
+
+---
+
 # 🧪 Example Demo Flow
 
 Use this example to test the complete backend:

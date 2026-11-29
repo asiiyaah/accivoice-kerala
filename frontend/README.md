@@ -53,7 +53,7 @@ Restart the dev server after changing these.
 | Sign-in | `/login` (any role), `/create-account` (emailed claim link), `/reporter/login` | — |
 | Police | `/control`, `/control/incidents`, `/control/incidents/[id]` (`/police` redirects) | Police |
 | Hospital | `/hospital`, `/hospital/incidents/[id]` | Hospital staff (own hospital only) |
-| Admin | `/admin`, `/admin/hospitals`, `/admin/hospitals/new`, `/admin/hospitals/[id]` | Admin |
+| Admin | `/admin`, `/admin/hospitals`, `/admin/hospitals/new`, `/admin/hospitals/[id]`, `/admin/police`, `/admin/district-admins`, `/admin/audit` | State admin; district admins see their district only |
 
 ### Who can do what
 
@@ -64,7 +64,16 @@ Restart the dev server after changing these.
 | Accept / decline the patient | read-only | ✅ | — |
 | Ambulance request → dispatch → en route → arrived | read-only | ✅ after accepting | — |
 | Resolve incident | ✅ | — | — |
-| Hospitals and hospital users | — | — | ✅ |
+| Hospitals and hospital users | — | — | ✅ state: all districts · district admin: own district |
+| Police officer accounts (no public police sign-up) | — | — | ✅ state admin only |
+| District admins | — | — | ✅ state admin only |
+| Audit log | — | — | ✅ district admins see their district only |
+
+**District administration:** the state admin sees every district (with a per-district table
+and filters) and creates district admins; a district admin sees a "Ernakulam district admin"
+badge and only their district's hospitals, staff, incidents and audit history. The backend
+enforces this. Police can filter incidents by district. Districts never change which
+hospital an emergency is sent to.
 
 The nearest **active** hospital with a location is assigned automatically when a report
 arrives (backend in live mode; the mock does the same).
@@ -99,7 +108,8 @@ arrives (backend in live mode; the mock does the same).
 | --- | --- | --- |
 | Police | `police@demo.in` | `demo1234` |
 | Hospital (City Hospital) | `hospital@demo.in` | `demo1234` |
-| Admin | `admin@demo.in` | `demo1234` |
+| Admin (state) | `admin@demo.in` | `demo1234` |
+| District admin (Ernakulam) | `ekm.admin@demo.in` | `demo1234` |
 
 The police and hospital sign-in pages offer "tap to fill" in mock mode; admins sign in at `/login`. Mock data can be cleared from the control
 room sidebar (**Reset demo data**).
@@ -122,6 +132,9 @@ All calls go through `lib/api.ts` (incidents), `lib/auth.tsx` (sign-in) and
 | Police actions, resolve | `PATCH /api/incidents/{id}/response`, `POST …/voice-update`, `POST …/resolve` |
 | Hospital desk | `GET /api/hospital/incidents[/{id}]`, `POST …/accept`, `…/decline`, `…/ambulance/{request\|dispatch\|en-route\|arrived}` |
 | Admin | `/api/admin/hospitals[/{id}]`, `POST /api/admin/hospitals/{id}/users`, `PATCH /api/admin/users/{id}` |
+| Admin → District admins, Audit log | `GET`/`POST /api/admin/district-admins`, `PATCH /api/admin/district-admins/{id}`, `GET /api/admin/audit-log` |
+| District filters | `GET /api/districts` (static copy in `lib/districts.ts`), `?district=` on incidents/hospitals |
+| Admin → Police | `GET`/`POST /api/admin/police-users`, `PATCH /api/admin/police-users/{id}` (**not yet in the backend**) |
 | Facilities | `GET /api/facilities/nearby` |
 
 ### Sessions and tokens
@@ -178,6 +191,11 @@ hospitals; signed-out visitors are sent to the right sign-in page.
 - Admin staff lists load from `GET /api/admin/hospitals/{hospital_id}/users`.
 - Maps use Google Maps when `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is configured and
   OpenStreetMap otherwise.
+- **Police accounts (pending):** there is no public police sign-up; admins create officers at
+  `/admin/police`. This works in mock mode. Live mode needs `GET`/`POST /api/admin/police-users`
+  and `PATCH /api/admin/police-users/{id}` (name, email, password 12+, `is_active`), returning the
+  same user shape as hospital staff. Until then the page says the server can't manage police
+  accounts yet, and officers use the seeded police account.
 - Keep `VoiceButton.tsx`: it provides browser speech input with the existing
   `onTranscript` and `onListeningChange` callbacks used by reporting and response flows.
 

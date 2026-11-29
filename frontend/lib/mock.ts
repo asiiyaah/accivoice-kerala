@@ -11,6 +11,7 @@ import type {
   VoiceUpdateResult,
 } from "@/types/incident";
 import { mockActiveHospitals } from "./admin";
+import { districtFor } from "./districts";
 import { FACILITIES, coordsFor, distanceKm } from "./geo";
 
 const PLACES = [
@@ -117,19 +118,27 @@ export async function mockAnalyze(transcript: string): Promise<AccidentAnalysis>
 // Persisted in localStorage so the witness view and the control room (two tabs in
 // the same browser) share one simulated backend. Nothing here contacts real services.
 
-const STORE_KEY = "accivoice.mock.incidents.v3";
+const STORE_KEY = "accivoice.mock.incidents.v4";
 
 function load(): Record<string, Incident> {
   if (typeof window === "undefined") return {};
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw) return JSON.parse(raw);
+    if (raw) return withDistricts(JSON.parse(raw));
   } catch {
     /* fall through to seed */
   }
-  const seeded = seed();
+  const seeded = withDistricts(seed());
   save(seeded);
   return seeded;
+}
+
+/** Like the backend: an incident's district comes from where it happened. */
+function withDistricts(all: Record<string, Incident>): Record<string, Incident> {
+  for (const inc of Object.values(all)) {
+    if (inc.district === undefined) inc.district = districtFor(inc.latitude, inc.longitude);
+  }
+  return all;
 }
 
 function save(all: Record<string, Incident>) {
@@ -200,6 +209,40 @@ function seed(): Record<string, Incident> {
       transcript: "Edappally signal-il randu car thammil cheriya accident. Aarkum parikk illa.",
       vehicles: ["car"],
     }),
+    base("ACC-1018", "Kalamassery", 300, {
+      transcript: "Kalamassery HMT road-il bike thenni veenu. Rider-kku cheriya parikk.",
+      vehicles: ["bike"],
+      injury_reported: true,
+      priority: "MEDIUM",
+      status: "RESOLVED",
+      police_status: "ARRIVED",
+      ambulance_status: "ARRIVED",
+      hospital_status: "ACCEPTED",
+      selected_ambulance: "Ambulance Unit 2",
+      selected_hospital: "Medical College Hospital",
+      updated_at: ago(250),
+    }),
+    base("ACC-1020", "Infopark", 48, {
+      transcript: "Infopark phase one gate-inte munnil car-um scooter-um idichu. Scooter yathrakkaran veenu kidakkunnu.",
+      vehicles: ["car", "scooter"],
+      injury_reported: true,
+      priority: "CRITICAL",
+      status: "RESPONDING",
+      police_status: "ARRIVED",
+      ambulance_status: "EN_ROUTE",
+      hospital_status: "NOTIFIED",
+      selected_ambulance: "Ambulance Unit 1",
+      selected_hospital: "City Hospital",
+      updated_at: ago(31),
+    }),
+    base("ACC-1019", "Palarivattom", 75, {
+      transcript: "Palarivattom bypass-il auto-um car-um cheriya idi. Parikk illa, road clear aanu.",
+      vehicles: ["auto", "car"],
+      priority: "LOW",
+      status: "RESPONDING",
+      police_status: "DISPATCHED",
+      updated_at: ago(70),
+    }),
   ];
   list[0].timeline!.push(
     { time: ago(136), event: "Police dispatched", actor: "Control room" },
@@ -209,6 +252,23 @@ function seed(): Record<string, Incident> {
     { time: ago(110), event: "District Hospital accepted patient", actor: "Hospital" },
     { time: ago(95), event: "Incident resolved", actor: "Control room" },
   );
+  const byId = Object.fromEntries(list.map((i) => [i.id, i]));
+  byId["ACC-1018"].timeline!.push(
+    { time: ago(296), event: "Police dispatched", actor: "Control room" },
+    { time: ago(295), event: "Ambulance Unit 2 dispatched", actor: "Control room" },
+    { time: ago(290), event: "Medical College Hospital notified", actor: "Control room" },
+    { time: ago(280), event: "Ambulance arrived at scene", actor: "Ambulance team" },
+    { time: ago(265), event: "Medical College Hospital accepted patient", actor: "Hospital" },
+    { time: ago(250), event: "Incident resolved", actor: "Control room" },
+  );
+  byId["ACC-1020"].timeline!.push(
+    { time: ago(46), event: "Police dispatched", actor: "Control room" },
+    { time: ago(45), event: "Ambulance Unit 1 dispatched", actor: "Control room" },
+    { time: ago(44), event: "City Hospital notified", actor: "Control room" },
+    { time: ago(38), event: "Police arrived at scene", actor: "Police" },
+    { time: ago(31), event: "Ambulance en route", actor: "Ambulance team" },
+  );
+  byId["ACC-1019"].timeline!.push({ time: ago(70), event: "Police dispatched", actor: "Control room" });
   list[1].timeline!.push(
     { time: ago(22), event: "Police dispatched", actor: "Control room" },
     { time: ago(18), event: "Traffic diversion initiated", actor: "Traffic team" },

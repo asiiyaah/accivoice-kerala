@@ -30,6 +30,20 @@ export const USE_MOCK_AUTH = USE_MOCK;
 /** Backend password rule (RegisterRequest / ClaimRequest). */
 export const MIN_PASSWORD = 8;
 
+/** Staff passwords (police, hospital, admins) — same rule as admin-issued ones. */
+export const STAFF_PASSWORD_MIN = 12;
+
+/**
+ * Live: staff must replace an admin-issued password until their Supabase identity is
+ * marked password_set (set when they choose their own). Reporters choose theirs at sign-up.
+ * Note: user metadata is editable by its owner, so this is a strong nudge, not a hard
+ * control — enforcing it server-side needs a backend flag.
+ */
+function withPasswordFlag(user: User, metadata: Record<string, unknown> | null): User {
+  if (user.role === "reporter") return user;
+  return metadata?.password_set === true ? user : { ...user, mustChangePassword: true };
+}
+
 export const ROLE_LABEL: Record<Role, string> = {
   reporter: "reporter",
   police: "police",
@@ -51,7 +65,9 @@ interface BackendUser {
   id: number;
   name: string;
   email: string;
-  role: "REPORTER" | "POLICE" | "HOSPITAL" | "ADMIN";
+  role: "REPORTER" | "POLICE" | "HOSPITAL" | "ADMIN" | "DISTRICT_ADMIN";
+  /** DISTRICT_ADMIN: the district they manage. */
+  district?: string | null;
   hospital_id?: number | null;
   hospital_name?: string | null;
   is_active?: boolean;
@@ -59,7 +75,9 @@ interface BackendUser {
 }
 const toUser = (u: BackendUser): User => ({
   id: String(u.id),
-  role: u.role.toLowerCase() as Role,
+  // State and district admins share the admin area; `district` limits a district admin.
+  role: (u.role === "DISTRICT_ADMIN" ? "admin" : u.role.toLowerCase()) as Role,
+  ...(u.role === "DISTRICT_ADMIN" && u.district ? { district: u.district } : {}),
   name: u.name,
   email: u.email,
   hospitalId: u.hospital_id != null ? String(u.hospital_id) : undefined,
@@ -81,9 +99,11 @@ async function bootstrapReporter(name: string): Promise<Session> {
 
 interface StoredUser extends User {
   password: string;
+  /** Staff created with a temporary password must choose their own at first sign-in. */
+  mustChangePassword?: boolean;
 }
 
-const USERS_KEY = "accivoice.mock.users.v3";
+const USERS_KEY = "accivoice.mock.users.v4";
 export const DEMO_PASSWORD = "demo1234";
 
 const SEED: StoredUser[] = [
@@ -98,6 +118,15 @@ const SEED: StoredUser[] = [
     hospitalName: "City Hospital",
   },
   { id: "u-admin", role: "admin", name: "System Admin", email: "admin@demo.in", password: DEMO_PASSWORD },
+  // District admin for Ernakulam (mock): manages only Ernakulam hospitals and staff.
+  {
+    id: "u-admin-ekm",
+    role: "admin",
+    name: "Ernakulam District Admin",
+    email: "ekm.admin@demo.in",
+    password: DEMO_PASSWORD,
+    district: "EKM",
+  },
 ];
 
 /** Demo sign-ins shown on login pages — mock mode only (live accounts are seeded/managed). */
@@ -161,6 +190,7 @@ export const authApi = {
         }
       }
       const s = toSession(backendUser);
+      s.user = withPasswordFlag(s.user, identity.user.user_metadata ?? null);
       checkRole(s.user, role);
       return s;
     }
@@ -221,19 +251,76 @@ export const authApi = {
     return toSession(user);
   },
 
+  /**
+   * Start a password reset. Always resolves the same way whether or not the email
+   * has an account, so the page can't be used to discover who is registered.
+   * Mock mode returns a simulated link instead of sending email.
+   */
+  async requestPasswordReset(email: string): Promise<{ simulatedLink?: string }> {
+    const clean = normEmail(email);
+    if (!USE_MOCK) {
+      try {
+        await supabaseAuth.requestPasswordReset(clean, `${window.location.origin}/reset-password`);
+      } catch (err) {
+        // Rate limits are worth showing; "user not found"-style errors are not.
+        if (err instanceof Error && /rate|too many|seconds/i.test(err.message)) throw err;
+      }
+      return {};
+    }
+    await delay(400);
+    const exists = loadUsers().some((u) => u.email === clean);
+    return exists ? { simulatedLink: `/reset-password?demo=${encodeURIComponent(clean)}` } : {};
+  },
+
+  /** Finish a reset (live: recovery session from the emailed link; mock: demo email). */
+  async completePasswordReset(newPassword: string, demoEmail?: string): Promise<void> {
+    if (newPassword.length < MIN_PASSWORD) throw new Error(`Password must be at least ${MIN_PASSWORD} characters.`);
+    if (!USE_MOCK) {
+      await supabaseAuth.updatePassword(newPassword, { password_set: true });
+      await supabaseAuth.signOut().catch(() => {});
+      return;
+    }
+    await delay(300);
+    const users = loadUsers();
+    const i = users.findIndex((u) => u.email === normEmail(demoEmail ?? ""));
+    if (i < 0) throw new Error("This reset link is invalid or has expired.");
+    users[i] = { ...users[i], password: newPassword, mustChangePassword: false };
+    saveUsers(users);
+  },
+
+  /** The signed-in user replaces their own (temporary) password. */
+  async changeOwnPassword(user: User, newPassword: string): Promise<void> {
+    if (newPassword.length < STAFF_PASSWORD_MIN) throw new Error(`Password must be at least ${STAFF_PASSWORD_MIN} characters.`);
+    if (!USE_MOCK) {
+      await supabaseAuth.updatePassword(newPassword, { password_set: true });
+      return;
+    }
+    await delay(300);
+    const users = loadUsers();
+    const i = users.findIndex((u) => u.id === user.id);
+    if (i < 0) throw new Error("Account not found");
+    if (users[i].password === newPassword) throw new Error("Choose a password different from the temporary one.");
+    users[i] = { ...users[i], password: newPassword, mustChangePassword: false };
+    saveUsers(users);
+  },
+
   /** Admin (mock mode): create a staff account. Live admin uses the admin API. */
   async createStaff(input: Omit<StoredUser, "id">): Promise<User> {
     await delay(300);
     const users = loadUsers();
     const email = normEmail(input.email);
     if (users.some((u) => u.email === email)) throw new Error("An account with this email already exists");
-    const user: StoredUser = { ...input, email, id: `u-${Date.now().toString(36)}` };
+    // Created with a temporary password chosen by the admin: must be changed at first sign-in.
+    const user: StoredUser = { ...input, email, id: `u-${Date.now().toString(36)}`, mustChangePassword: true };
     saveUsers([...users, user]);
     return strip(user);
   },
 
   /** Admin (mock mode): edit a staff account. */
-  async updateStaff(id: string, patch: { name?: string; email?: string; password?: string; isActive?: boolean }): Promise<User> {
+  async updateStaff(
+    id: string,
+    patch: { name?: string; email?: string; password?: string; isActive?: boolean; district?: string },
+  ): Promise<User> {
     await delay(250);
     const users = loadUsers();
     const i = users.findIndex((u) => u.id === id);
@@ -244,8 +331,10 @@ export const authApi = {
       ...users[i],
       ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
       ...(patch.email !== undefined ? { email: normEmail(patch.email) } : {}),
-      ...(patch.password !== undefined ? { password: patch.password } : {}),
+      // An admin-set password is temporary again.
+      ...(patch.password !== undefined ? { password: patch.password, mustChangePassword: true } : {}),
       ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}),
+      ...(patch.district !== undefined ? { district: patch.district } : {}),
     };
     saveUsers(users);
     return strip(users[i]);
@@ -284,7 +373,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
       try {
         const profile = await request<BackendUser>("/api/auth/me");
-        if (active) setSessions({ [profile.role.toLowerCase() as Role]: { user: toUser(profile) } });
+        const user = withPasswordFlag(toUser(profile), await supabaseAuth.getUserMetadata());
+        // Key by the app role (DISTRICT_ADMIN uses the admin area).
+        if (active) setSessions({ [user.role]: { user } });
       } catch {
         if (active) setSessions({});
       }
@@ -339,7 +430,16 @@ export function useAuth(role: Role) {
     else void supabaseAuth.signOut().finally(() => setSessions({}));
   }, [role]);
 
-  return { user: sessions[role]?.user ?? null, ready, login, register, claim, logout };
+  /** Clear the first-sign-in flag after the user chose their own password. */
+  const passwordChanged = useCallback(() => {
+    const current = sessions[role];
+    if (!current) return;
+    const next = { ...current, user: { ...current.user, mustChangePassword: false } };
+    if (USE_MOCK) writeSession(role, next);
+    else setSessions({ [role]: next });
+  }, [role, sessions, setSessions]);
+
+  return { user: sessions[role]?.user ?? null, ready, login, register, claim, logout, passwordChanged };
 }
 
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());

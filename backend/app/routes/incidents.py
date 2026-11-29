@@ -13,7 +13,8 @@ from app.models.incident_claim import IncidentClaim
 from app.models.hospital import Hospital
 from app.models.reporter import Reporter
 from app.models.user import User
-from app.routes.dependencies import get_current_user, get_optional_user, require_police_or_admin, require_reporter
+from app.routes.dependencies import admin_district, get_current_user, get_optional_user, require_incident_viewer, require_reporter
+from app.services.districts import district_for
 from app.schemas.incident import (
     IncidentCreate,
     IncidentOut,
@@ -69,6 +70,8 @@ def create_incident(
         reporter_id=reporter.id,
         **payload.model_dump(exclude={"name", "phone", "email"}),
     )
+    # Administrative district of the accident site (viewing/reporting only, not routing).
+    incident.district = district_for(incident.latitude, incident.longitude)
     db.add(incident)
     # PostgreSQL checks foreign keys immediately; persist the parent before
     # adding incident-scoped claim and guest-tracking credentials below.
@@ -172,10 +175,15 @@ def create_incident(
 def list_incidents(
     status_filter: IncidentStatus | None = Query(default=None, alias="status"),
     priority: Priority | None = None,
+    district: str | None = Query(default=None, max_length=8),
     db: Session = Depends(get_db),
-    _: User = Depends(require_police_or_admin),
+    viewer: User = Depends(require_incident_viewer),
 ) -> list[Incident]:
     query = select(Incident).options(selectinload(Incident.timeline)).order_by(Incident.created_at.desc())
+    # District admins only ever see their own district; others may filter by district.
+    scope = admin_district(viewer) or (district.upper() if district else None)
+    if scope is not None:
+        query = query.where(Incident.district == scope)
     if status_filter is not None:
         query = query.where(Incident.status == status_filter)
     if priority is not None:
@@ -191,6 +199,8 @@ def read_incident(
 ) -> Incident | ReporterIncidentProgress:
     incident = get_incident(db, incident_id)
     if current_user.role in {"POLICE", "ADMIN"}:
+        return incident
+    if current_user.role == "DISTRICT_ADMIN" and current_user.district and incident.district == current_user.district:
         return incident
     if current_user.role != "REPORTER" or not _is_claimed_by(db, incident.id, current_user.id):
         # Avoid revealing whether another reporter's incident exists.
