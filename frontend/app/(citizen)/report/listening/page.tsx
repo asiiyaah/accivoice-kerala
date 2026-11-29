@@ -26,6 +26,7 @@ export default function Listening() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [needsSignIn, setNeedsSignIn] = useState(false);
+  const [wisprHint, setWisprHint] = useState(true);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const baseRef = useRef(""); // text present before the current mic session
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -84,11 +85,44 @@ export default function Listening() {
   }
 
   const active = micOn || typing;
+  const showWisprHint = wisprHint && !text.trim() && !micOn;
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 
   return (
     <div className="fixed inset-0 overflow-y-auto bg-night text-white">
+      {showWisprHint && (
+        <div
+          role="status"
+          // Keep focus in the text box: Wispr Flow types into whatever is focused.
+          onMouseDown={(e) => e.preventDefault()}
+          className="fixed inset-x-0 top-20 z-30 mx-auto w-[calc(100%-2rem)] max-w-sm animate-rise overflow-hidden rounded-2xl border border-hazard/60 bg-night-2 shadow-[0_18px_40px_-12px_rgb(0_0_0/0.8)]"
+        >
+          <div className="hazard h-1.5" aria-hidden />
+          <div className="flex gap-3 p-4">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-hazard text-night">
+              <Icon name="mic" className="h-5 w-5" strokeWidth={2.3} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-base font-bold leading-tight text-white">{t("listen.wisprTitle")}</p>
+              <p className="mt-1 text-sm leading-snug text-white/75">{t("listen.wisprHow")}</p>
+              <div className="mt-2.5 flex items-center justify-between gap-3">
+                <p className="text-xs text-white/50">{t("listen.wisprNo")}</p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setWisprHint(false);
+                    textRef.current?.focus();
+                  }}
+                  className="shrink-0 rounded-lg bg-white px-3 py-1.5 text-xs font-bold text-night"
+                >
+                  {t("listen.wisprOk")}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
       <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-6 pt-4">
         <ReportHeader
           back={{ href: "/report" }}
@@ -131,12 +165,14 @@ export default function Listening() {
             className="mt-5 min-h-44 flex-1 resize-none bg-transparent font-display text-[22px] leading-snug text-white caret-signal outline-none placeholder:text-white/25"
           />
 
-          <p className="mt-2 flex items-start gap-2 rounded-xl border border-night-line bg-night-2 px-3 py-2.5 text-xs leading-relaxed text-white/55">
-            <Icon name="mic" className="mt-px h-3.5 w-3.5 shrink-0 text-hazard" />
-            <span>
-              <b className="text-white/80">{t("listen.wisprQ")}</b> {t("listen.wisprA")}
-            </span>
-          </p>
+          {!showWisprHint && (
+            <p className="mt-2 flex items-start gap-2 rounded-xl border border-night-line bg-night-2 px-3 py-2.5 text-xs leading-relaxed text-white/55">
+              <Icon name="mic" className="mt-px h-3.5 w-3.5 shrink-0 text-hazard" />
+              <span>
+                <b className="text-white/80">{t("listen.wisprQ")}</b> {t("listen.wisprA")}
+              </span>
+            </p>
+          )}
 
           {error && (
             <div role="alert" className="mt-3 rounded-xl bg-signal/15 p-3 text-sm font-medium text-red-200">

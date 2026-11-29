@@ -92,6 +92,10 @@ export default function Home() {
           </span>
           <span className="text-xs font-bold uppercase tracking-[0.18em] text-white/75">{t("home.tap")}</span>
         </button>
+        <span className="absolute bottom-0 inline-flex translate-y-1/2 items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1 text-[11px] font-bold text-ink-2 shadow-sm">
+          <span className="h-1.5 w-1.5 rounded-full bg-hazard" aria-hidden />
+          {t("home.wispr")}
+        </span>
       </section>
 
       <ol className="grid grid-cols-3 gap-2 lg:hidden">

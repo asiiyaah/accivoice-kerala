@@ -8,7 +8,7 @@ import { STAGES } from "@/components/ServiceTracker";
 import LiveMap from "@/components/control/Map";
 import { ActionButton, Note, Stepper, eta } from "@/components/control/ResponsePanels";
 import { PageHeader, Panel, PriorityTag, StatusText } from "@/components/control/ui";
-import { type AmbulanceAction, ambulanceAction, hospitalDecision } from "@/lib/api";
+import { type AmbulanceAction, USE_MOCK, ambulanceAction, hospitalDecision } from "@/lib/api";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
 import { useHospitalIncident, useHospitalName, useNearby, useNow } from "@/lib/hooks";
 import type { Incident } from "@/types/incident";
@@ -212,9 +212,12 @@ function AmbulanceFlow({
   if (s === "NOT_REQUIRED")
     return (
       <div className="space-y-4">
-        <Note>No ambulance has been requested for this incident yet.</Note>
+        <Note>
+          Two steps from you: <b>1. Request</b> an ambulance, then <b>2. Dispatch</b> the nearest unit. After that the
+          crew reports <b>en route</b> and <b>on scene</b>{USE_MOCK ? " (simulated automatically in this demo)" : ""}.
+        </Note>
         <ActionButton disabled={busy} onClick={() => onAction("request")}>
-          Request ambulance
+          1 · Request ambulance
         </ActionButton>
       </div>
     );
@@ -225,7 +228,7 @@ function AmbulanceFlow({
       {s === "REQUESTED" && (
         <div className="space-y-2">
           <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-white/45">
-            {units.length ? "Nearest units (simulated)" : "Dispatch"}
+            2 · Dispatch a unit{units.length ? " — nearest first (simulated fleet)" : ""}
           </p>
           {units.map((u, i) => (
             <div key={u.id} className="flex flex-wrap items-center gap-3 rounded-xl border border-night-line p-3 text-sm">
@@ -255,15 +258,23 @@ function AmbulanceFlow({
           <span className="text-white/45">Unit:</span> <b>{incident.selected_ambulance}</b>
         </p>
       )}
-      {s === "DISPATCHED" && (
-        <ActionButton disabled={busy} onClick={() => onAction("en-route")}>
-          Mark en route
-        </ActionButton>
-      )}
-      {s === "EN_ROUTE" && (
-        <ActionButton disabled={busy} onClick={() => onAction("arrived")}>
-          Mark arrived at scene
-        </ActionButton>
+      {(s === "DISPATCHED" || s === "EN_ROUTE") && (
+        <div className="space-y-3">
+          <Note>
+            {s === "DISPATCHED" ? "Dispatched — waiting for the crew to set off." : "On the way to the scene."}{" "}
+            {USE_MOCK
+              ? "In this demo the crew's updates arrive by themselves: en route in a few seconds, then on scene."
+              : "Mark each step when the crew reports it."}
+          </Note>
+          <ActionButton
+            disabled={busy}
+            tone={USE_MOCK ? "ghost" : "primary"}
+            onClick={() => onAction(s === "DISPATCHED" ? "en-route" : "arrived")}
+          >
+            {s === "DISPATCHED" ? "Mark en route" : "Mark arrived at scene"}
+            {USE_MOCK ? " now" : ""}
+          </ActionButton>
+        </div>
       )}
       {s === "ARRIVED" && <Note>Ambulance is on scene.</Note>}
     </div>

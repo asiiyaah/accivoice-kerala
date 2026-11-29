@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AuthForm from "@/components/AuthForm";
@@ -29,6 +30,9 @@ function PoliceLogin() {
   return (
     <main className="grid min-h-dvh place-items-center px-4 py-10">
       <div className="w-full max-w-sm">
+        <Link href="/" className="mb-8 inline-flex items-center gap-1.5 text-sm font-semibold text-white/55 hover:text-white">
+          <Icon name="back" className="h-4 w-4" /> AcciVoice home
+        </Link>
         <div className="mb-6 flex items-center gap-3">
           <span className="grid h-11 w-11 place-items-center rounded-xl bg-signal text-white">
             <Icon name="police" className="h-6 w-6" strokeWidth={2.2} />

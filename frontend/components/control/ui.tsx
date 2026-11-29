@@ -146,7 +146,9 @@ export function Panel({
           {right}
         </div>
       )}
-      <div className={bodyClassName}>{children}</div>
+      {/* relative: keeps absolutely-positioned children (e.g. sr-only labels) inside a scrolling body,
+          so they can't stretch the page below the dark shell. */}
+      <div className={`relative ${bodyClassName}`}>{children}</div>
     </section>
   );
 }

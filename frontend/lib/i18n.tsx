@@ -111,6 +111,14 @@ const STRINGS = {
   "listen.keepGoing": { en: "Keep going, or tap Done.", ml: "തുടരൂ, അല്ലെങ്കിൽ 'കഴിഞ്ഞു' ടാപ്പ് ചെയ്യൂ." },
   "listen.what": { en: "What happened?", ml: "എന്താണ് സംഭവിച്ചത്?" },
   "listen.placeholder": { en: "Start speaking — your words appear here…", ml: "സംസാരിച്ചു തുടങ്ങൂ — നിങ്ങളുടെ വാക്കുകൾ ഇവിടെ കാണാം…" },
+  "listen.wisprTitle": { en: "Wispr Flow is built in", ml: "Wispr Flow ഉൾപ്പെടുത്തിയിട്ടുണ്ട്" },
+  "listen.wisprHow": {
+    en: "Hold your Wispr Flow key and speak — Fn on Mac, Ctrl + Win (or Caps Lock) on Windows. Your words appear here.",
+    ml: "Wispr Flow കീ അമർത്തിപ്പിടിച്ച് സംസാരിക്കൂ — Mac-ൽ Fn, Windows-ൽ Ctrl + Win (അല്ലെങ്കിൽ Caps Lock). വാക്കുകൾ ഇവിടെ എത്തും.",
+  },
+  "listen.wisprNo": { en: "No Wispr Flow? Tap the mic below.", ml: "Wispr Flow ഇല്ലേ? താഴെയുള്ള മൈക്കിൽ ടാപ്പ് ചെയ്യൂ." },
+  "listen.wisprOk": { en: "Got it", ml: "ശരി" },
+  "home.wispr": { en: "Works with Wispr Flow", ml: "Wispr Flow-ൽ പ്രവർത്തിക്കും" },
   "listen.wisprQ": { en: "Using Wispr Flow?", ml: "Wispr Flow ഉപയോഗിക്കുന്നുണ്ടോ?" },
   "listen.wisprA": {
     en: "Hold your dictation key and speak — the text lands here. Otherwise, tap the mic.",

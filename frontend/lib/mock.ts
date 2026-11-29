@@ -108,13 +108,46 @@ function load(): Record<string, Incident> {
   if (typeof window === "undefined") return {};
   try {
     const raw = localStorage.getItem(STORE_KEY);
-    if (raw) return withDistricts(JSON.parse(raw));
+    if (raw) return advanceAmbulances(withDistricts(JSON.parse(raw)));
   } catch {
     /* fall through to seed */
   }
   const seeded = withDistricts(seed());
   save(seeded);
   return seeded;
+}
+
+// ---- Simulated ambulance crew ----------------------------------------------------
+// The hospital decides (request, dispatch a unit); after that the crew's own updates
+// arrive by themselves, like GPS/crew reports would. Demo only — live mode keeps the
+// manual "Mark en route / arrived" buttons.
+export const AMBULANCE_SIM = { enRouteAfterMs: 6_000, arrivedAfterMs: 20_000 };
+
+type WithAmbulanceClock = Incident & { ambulance_changed_at?: string };
+
+function advanceAmbulances(all: Record<string, Incident>): Record<string, Incident> {
+  let changed = false;
+  for (const raw of Object.values(all)) {
+    const inc = raw as WithAmbulanceClock;
+    if (!inc.ambulance_changed_at || inc.status === "RESOLVED") continue;
+    const step =
+      inc.ambulance_status === "DISPATCHED"
+        ? { after: AMBULANCE_SIM.enRouteAfterMs, to: "EN_ROUTE", event: "Ambulance en route" }
+        : inc.ambulance_status === "EN_ROUTE"
+          ? { after: AMBULANCE_SIM.arrivedAfterMs, to: "ARRIVED", event: "Ambulance arrived at scene" }
+          : null;
+    if (!step) continue;
+    const due = Date.parse(inc.ambulance_changed_at) + step.after;
+    if (Date.now() < due) continue;
+    const at = new Date(due).toISOString();
+    inc.ambulance_status = step.to;
+    inc.ambulance_changed_at = at;
+    inc.updated_at = at;
+    inc.timeline!.push({ time: at, event: step.event, actor: inc.selected_ambulance ?? "Ambulance crew" });
+    changed = true;
+  }
+  if (changed) save(all);
+  return changed ? advanceAmbulances(all) : all;
 }
 
 /** Like the backend: an incident's district comes from where it happened. */
@@ -749,6 +782,7 @@ function transition(id: string, hospital: string, field: "hospital_status" | "am
   const now = new Date().toISOString();
   inc[field] = to;
   inc.updated_at = now;
+  if (field === "ambulance_status") (inc as WithAmbulanceClock).ambulance_changed_at = now;
   inc.timeline!.push({ time: now, event, actor: hospital });
   save(all);
   return inc;
