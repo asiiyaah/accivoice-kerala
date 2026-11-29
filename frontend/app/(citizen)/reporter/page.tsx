@@ -124,7 +124,7 @@ function ReportCard({ incident: i }: { incident: Incident }) {
           <p className="font-mono text-sm font-bold text-signal">{i.id}</p>
           <p className="mt-0.5 font-display text-xl font-bold leading-tight">{i.location}</p>
           <p className="text-xs text-ink-3">
-            {i.vehicles.map(cap).join(" + ")} · {timeAgo(i.created_at)}
+            {[i.vehicles.map(cap).join(" + "), timeAgo(i.created_at)].filter(Boolean).join(" · ")}
           </p>
         </div>
         <span

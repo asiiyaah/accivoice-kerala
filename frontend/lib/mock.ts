@@ -221,10 +221,9 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
   const all = load();
   const id = nextId(all);
   const now = new Date().toISOString();
-  // Same rule as the backend: a report needs a position (device first, then known place).
+  // Same rule as the backend: device position first, then a known place, else none.
   const [lat, lon] =
     body.latitude != null && body.longitude != null ? [body.latitude, body.longitude] : (coordsFor(body.location) ?? [null, null]);
-  if (lat == null) throw new Error("We couldn't pin this location on the map. Please share your location and try again.");
   const incident: Incident = {
     id,
     transcript: body.transcript,

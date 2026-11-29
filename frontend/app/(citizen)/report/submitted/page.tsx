@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Icon, { type IconName } from "@/components/Icon";
 import ReportHeader from "@/components/ReportHeader";
-import { getIncident } from "@/lib/api";
+import { USE_MOCK, getIncident } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { statusLabel } from "@/lib/format";
 import { useReport } from "@/lib/report-store";
@@ -33,7 +33,7 @@ export default function Submitted() {
     ? [
         { icon: "police", t: "Police", s: incident.police_status },
         { icon: "ambulance", t: "Ambulance", s: incident.ambulance_status },
-        { icon: "hospital", t: "Hospital", s: incident.hospital_status },
+        { icon: "hospital", t: incident.hospital?.name ?? incident.selected_hospital ?? "Hospital", s: incident.hospital_status },
         { icon: "traffic", t: "Traffic", s: incident.traffic_status },
       ].filter((r) => r.s !== "NOT_REQUIRED" || r.icon === "hospital" && incident.injury_reported) as { icon: IconName; t: string; s: string }[]
     : [];
@@ -98,7 +98,7 @@ export default function Submitted() {
           </p>
         )}
 
-        <TrackingNotice incidentId={report.incidentId} email={report.contact?.email} signedIn={user?.role === "reporter" ? user.email : null} />
+        <TrackingNotice incidentId={report.incidentId} email={report.contact?.email} account={user?.email ?? null} />
       </section>
 
       <div className="mt-6 space-y-2">
@@ -120,42 +120,50 @@ export default function Submitted() {
 function TrackingNotice({
   incidentId,
   email,
-  signedIn,
+  account,
 }: {
   incidentId: string;
   email?: string | null;
-  signedIn: string | null;
+  /** Signed-in reporter's email, if any. */
+  account: string | null;
 }) {
-  if (signedIn)
+  // Reports filed while signed in with the same email are linked automatically.
+  if (account && email && account === email.toLowerCase())
     return (
-      <Link
-        href="/reporter"
-        className="mt-4 flex items-center justify-between rounded-xl border border-line bg-card p-4 text-sm"
-      >
+      <Link href="/reporter" className="mt-4 flex items-center justify-between rounded-xl border border-line bg-card p-4 text-sm">
         <span>
           Saved to <b>My Reports</b>
-          <span className="block text-xs text-ink-3">{signedIn}</span>
+          <span className="block text-xs text-ink-3">{account}</span>
         </span>
         <Icon name="arrow" className="h-4 w-4" />
       </Link>
     );
 
-  const q = new URLSearchParams({ mode: "register", next: `/incidents/${incidentId}`, ...(email ? { email } : {}) });
   return (
     <div className="mt-4 rounded-xl border border-line bg-card p-4 text-sm">
-      {email ? (
+      {email && (
         <p>
           Tracking link sent to <b>{email}</b>
-          <span className="ml-1.5 rounded bg-paper-2 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ink-3">
-            simulated
-          </span>
+          {USE_MOCK && (
+            <span className="ml-1.5 rounded bg-paper-2 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-ink-3">
+              simulated
+            </span>
+          )}
         </p>
-      ) : (
-        <p>Want updates later? Create an account to keep track of your reports.</p>
       )}
-      <Link href={`/reporter/login?${q}`} className="mt-2 inline-flex items-center gap-1 font-bold text-signal">
-        Create an account to track it <Icon name="arrow" className="h-4 w-4" />
-      </Link>
+      {USE_MOCK ? (
+        <Link
+          href={`/reporter/login?${new URLSearchParams({ mode: "register", next: `/incidents/${incidentId}`, ...(email ? { email } : {}) })}`}
+          className="mt-2 inline-flex items-center gap-1 font-bold text-signal"
+        >
+          Create an account to track it <Icon name="arrow" className="h-4 w-4" />
+        </Link>
+      ) : (
+        <p className="mt-1 text-ink-2">
+          Open the link in that email to create your account and follow live updates. Until then, this device keeps a copy
+          of your report.
+        </p>
+      )}
     </div>
   );
 }

@@ -4,7 +4,15 @@ import { Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import AuthForm from "@/components/AuthForm";
 import ReportHeader from "@/components/ReportHeader";
-import { ROLE_HOME } from "@/lib/auth";
+import { ROLE_HOME, type Role } from "@/lib/auth";
+
+/** Same-site return path the role may open; otherwise the role's home. */
+function safeNext(next: string | null, role: Role): string {
+  if (!next || !next.startsWith("/") || next.startsWith("//")) return ROLE_HOME[role];
+  const staffArea = ["/control", "/hospital", "/admin"].some((p) => next.startsWith(p));
+  if (role === "reporter") return staffArea ? ROLE_HOME.reporter : next;
+  return next.startsWith(ROLE_HOME[role]) ? next : ROLE_HOME[role];
+}
 
 export default function LoginPage() {
   return (
@@ -29,9 +37,7 @@ function Login() {
         <div className="mt-6 rounded-3xl border border-line bg-card p-5">
           <AuthForm
             initialEmail={params.get("email") ?? ""}
-            onDone={(u) =>
-              router.replace(next && next.startsWith(ROLE_HOME[u.role]) ? next : ROLE_HOME[u.role])
-            }
+            onDone={(u) => router.replace(safeNext(next, u.role))}
           />
         </div>
         <p className="mt-4 text-center text-xs text-ink-3">

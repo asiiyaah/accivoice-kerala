@@ -1,5 +1,6 @@
 import type {
   AccidentAnalysis,
+  AssignedHospital,
   CreateIncidentRequest,
   Facility,
   FacilityType,
@@ -24,6 +25,7 @@ import {
 
 import { MOCK_ANALYZE, USE_MOCK } from "./config";
 import { request } from "./http";
+import { getActiveRole, getToken } from "./session";
 
 export { MOCK_ANALYZE, USE_MOCK };
 
@@ -69,6 +71,8 @@ function normalizeIncident(b: BackendIncident): Incident {
   const lastMsg = (code: string, test: (m: string) => boolean) =>
     [...events].reverse().find((e) => e.event === code && test(e.message))?.message;
   const hospitalMsg = lastMsg("HOSPITAL_STATUS_UPDATED", (m) => m.includes(HOSPITAL_SEP));
+  // Automatic assignment logs "Incident assigned to <hospital>".
+  const assigned = lastMsg("HOSPITAL_ASSIGNED", (m) => m.startsWith("Incident assigned to "))?.replace("Incident assigned to ", "");
   const ambulanceMsg = lastMsg("AMBULANCE_STATUS_UPDATED", (m) => AMBULANCE_DISPATCHED.test(m));
 
   // Backend starts traffic at NORMAL. Until someone changes it, show "not needed"
@@ -82,7 +86,10 @@ function normalizeIncident(b: BackendIncident): Incident {
     priority: PRIORITIES.includes(b.priority) ? b.priority : "MEDIUM",
     traffic_status,
     selected_hospital:
-      b.hospital?.name ?? (b.hospital_status !== "NOT_REQUIRED" && hospitalMsg ? hospitalMsg.split(HOSPITAL_SEP)[0] : null),
+      b.hospital?.name ??
+      (["NOT_REQUIRED", "DECLINED"].includes(b.hospital_status)
+        ? null
+        : (hospitalMsg ? hospitalMsg.split(HOSPITAL_SEP)[0] : assigned) ?? null),
     selected_ambulance: ambulanceMsg ? ambulanceMsg.replace(AMBULANCE_DISPATCHED, "") : null,
     timeline,
     created_at: utc(b.created_at),
@@ -141,13 +148,29 @@ export function withCorrection(transcript: string, correction: string): string {
   return `${transcript.trim()}\n\nCorrection from witness: ${correction.trim()}`;
 }
 
+/** The backend refused analysis because nobody is signed in (it currently requires a reporter). */
+export class SignInRequiredError extends Error {
+  constructor() {
+    super("The server needs you to sign in before it can understand your report.");
+    this.name = "SignInRequiredError";
+  }
+}
+
 export async function analyze(transcript: string): Promise<AccidentAnalysis> {
   if (MOCK_ANALYZE) return mockAnalyze(transcript);
-  const data = await request<Partial<AccidentAnalysis>>("/api/analyze", {
-    method: "POST",
-    body: JSON.stringify({ transcript }),
-  });
-  return normalizeAnalysis(data, transcript);
+  const signedIn = Boolean(getToken("reporter"));
+  try {
+    const data = await request<Partial<AccidentAnalysis>>("/api/analyze", {
+      method: "POST",
+      body: JSON.stringify({ transcript }),
+    });
+    return normalizeAnalysis(data, transcript);
+  } catch (e) {
+    // A guest gets 401 from /api/analyze; a signed-in reporter's 401 means an expired
+    // session, which lib/http already handled (they are signed out and asked again).
+    if (!signedIn && e instanceof Error && /authentication/i.test(e.message)) throw new SignInRequiredError();
+    throw e;
+  }
 }
 
 /** Where the incident is: the witness's device position, else the named place if known. */
@@ -156,64 +179,191 @@ export function incidentCoords(body: Pick<CreateIncidentRequest, "latitude" | "l
   return coordsFor(body.location);
 }
 
-export async function createIncident(body: CreateIncidentRequest): Promise<Incident> {
-  const created = await createIncidentRaw(body);
-  rememberReport(created.id, body.reporter_email);
-  return created;
+// ---- Reporter progress (the backend's restricted view for witnesses) -------------------
+
+/** POST /api/incidents and /api/me/incidents return this — no transcript, no contact data. */
+interface BackendProgress {
+  incident_id: string;
+  location: string;
+  priority: Priority;
+  status: string;
+  police_status: string;
+  ambulance_status: string;
+  hospital_status: string;
+  traffic_status: string;
+  hospital?: AssignedHospital | null;
+  timeline: { timestamp: string; event: string }[];
+  created_at: string;
+  updated_at: string;
 }
 
-async function createIncidentRaw(body: CreateIncidentRequest): Promise<Incident> {
+/** Witness-facing wording for backend event codes (progress timelines carry codes only). */
+const EVENT_TEXT: Record<string, string> = {
+  ACCIDENT_REPORTED: "Accident reported",
+  HOSPITAL_ASSIGNED: "Nearest hospital assigned",
+  HOSPITAL_NOTIFIED: "Hospital notified",
+  HOSPITAL_ACCEPTED: "Hospital accepted",
+  HOSPITAL_DECLINED: "Hospital declined — finding another",
+  HOSPITAL_STATUS_UPDATED: "Hospital response updated",
+  POLICE_STATUS_UPDATED: "Police response updated",
+  AMBULANCE_REQUESTED: "Ambulance requested",
+  AMBULANCE_DISPATCHED: "Ambulance dispatched",
+  AMBULANCE_EN_ROUTE: "Ambulance en route",
+  AMBULANCE_ARRIVED: "Ambulance arrived",
+  AMBULANCE_STATUS_UPDATED: "Ambulance response updated",
+  TRAFFIC_STATUS_UPDATED: "Traffic response updated",
+  INCIDENT_RESPONDING: "Emergency response under way",
+  OFFICER_VOICE_UPDATE: "Officer update received",
+  INCIDENT_RESOLVED: "Incident resolved",
+};
+const humanize = (code: string) => code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, " ");
+
+/** What the witness entered — kept only on their device, shown alongside live progress. */
+type WitnessDetails = Pick<Incident, "transcript" | "vehicles" | "injury_reported" | "road_blocked"> &
+  Partial<Pick<Incident, "latitude" | "longitude">>;
+
+function normalizeProgress(p: BackendProgress, local?: Partial<Incident>): Incident {
+  const timeline: TimelineEvent[] = [...p.timeline]
+    .sort((a, b) => a.timestamp.localeCompare(b.timestamp))
+    .map((e) => ({ time: utc(e.timestamp), event: EVENT_TEXT[e.event] ?? humanize(e.event), code: e.event, actor: ACTOR[e.event] }));
+  const roadBlocked = local?.road_blocked;
+  const trafficTouched = p.timeline.some((e) => e.event === "TRAFFIC_STATUS_UPDATED");
+  return {
+    id: p.incident_id,
+    transcript: local?.transcript ?? "",
+    location: p.location,
+    latitude: local?.latitude ?? null,
+    longitude: local?.longitude ?? null,
+    vehicles: local?.vehicles ?? [],
+    injury_reported: local?.injury_reported ?? false,
+    road_blocked: roadBlocked ?? false,
+    priority: PRIORITIES.includes(p.priority) ? p.priority : "MEDIUM",
+    status: p.status,
+    police_status: p.police_status,
+    ambulance_status: p.ambulance_status,
+    hospital_status: p.hospital_status,
+    traffic_status:
+      p.traffic_status === "NORMAL" && !trafficTouched && roadBlocked !== undefined
+        ? roadBlocked
+          ? "BLOCKED"
+          : "NOT_REQUIRED"
+        : p.traffic_status,
+    hospital: p.hospital ?? null,
+    selected_hospital: p.hospital?.name ?? null,
+    timeline,
+    created_at: utc(p.created_at),
+    updated_at: utc(p.updated_at),
+    limited: true,
+    witnessDetails: Boolean(local),
+  };
+}
+
+// Snapshots of reports made on this device, so a guest still sees what they sent
+// (and the last known status) — the backend only shares live progress after sign-in.
+const SNAPSHOT_KEY = "accivoice.myReports.v2";
+
+function loadSnapshots(): Record<string, { incident: Incident; email: string | null }> {
+  try {
+    return JSON.parse(localStorage.getItem(SNAPSHOT_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+function saveSnapshot(incident: Incident, email?: string | null) {
+  try {
+    const all = loadSnapshots();
+    all[incident.id] = { incident, email: email?.trim().toLowerCase() || null };
+    localStorage.setItem(SNAPSHOT_KEY, JSON.stringify(all));
+  } catch {
+    /* storage full or blocked — the emailed link still works */
+  }
+}
+
+const witnessDetails = (i?: Incident): WitnessDetails | undefined =>
+  i && i.witnessDetails !== false
+    ? {
+        transcript: i.transcript,
+        vehicles: i.vehicles,
+        injury_reported: i.injury_reported,
+        road_blocked: i.road_blocked,
+        latitude: i.latitude,
+        longitude: i.longitude,
+      }
+    : undefined;
+
+export async function createIncident(body: CreateIncidentRequest): Promise<Incident> {
   if (USE_MOCK) return mockCreateIncident(body);
   if (!body.location) throw new Error("Please say where the accident happened before sending.");
-  // Backend requires coordinates: witness's device first, then the known place.
-  // Never invent a position — the UI asks the witness to share location instead.
+  if (!body.reporter_name || !body.reporter_phone || !body.reporter_email)
+    throw new Error("Name, phone and email are needed to send the report.");
+  // Coordinates are optional: device position, else a known place — never invented.
   const point = incidentCoords(body);
-  if (!point) throw new Error("We couldn't pin this location on the map. Please share your location and try again.");
-  const [latitude, longitude] = point;
-  const b = await request<BackendIncident>("/api/incidents", {
+  const p = await request<BackendProgress>("/api/incidents", {
     method: "POST",
-    // Reporter contact fields are not sent: the backend schema rejects unknown
-    // fields until it adds them (see API spec for Member 3).
     body: JSON.stringify({
+      name: body.reporter_name,
+      phone: body.reporter_phone,
+      email: body.reporter_email,
       transcript: body.transcript,
       location: body.location,
-      latitude,
-      longitude,
+      latitude: point?.[0] ?? null,
+      longitude: point?.[1] ?? null,
       vehicles: body.vehicles,
       injury_reported: body.injury_reported,
       road_blocked: body.road_blocked,
       priority: body.priority,
     }),
   });
-  return normalizeIncident(b);
+  const incident = normalizeProgress(p, {
+    transcript: body.transcript,
+    vehicles: body.vehicles,
+    injury_reported: body.injury_reported,
+    road_blocked: body.road_blocked,
+    latitude: point?.[0] ?? null,
+    longitude: point?.[1] ?? null,
+  });
+  saveSnapshot(incident, body.reporter_email);
+  return incident;
 }
 
-// The backend doesn't store reporter contact details yet, so remember which
-// incidents were reported from this browser (and under which email).
-const MY_REPORTS_KEY = "accivoice.myReports.v1";
-
-function rememberReport(id: string, email?: string | null) {
-  try {
-    const list: { id: string; email: string | null }[] = JSON.parse(localStorage.getItem(MY_REPORTS_KEY) ?? "[]");
-    list.unshift({ id, email: email?.trim().toLowerCase() || null });
-    localStorage.setItem(MY_REPORTS_KEY, JSON.stringify(list.slice(0, 50)));
-  } catch {
-    /* storage full or blocked — tracking link still works */
-  }
-}
-
-/** Reports filed under this email (mock: stored on the incident; live: this browser). */
+/** The signed-in reporter's reports (live: reports linked to their account). */
 export async function myReports(email: string): Promise<Incident[]> {
   const e = email.trim().toLowerCase();
   if (USE_MOCK) return (await mockListIncidents()).filter((i) => i.reporter_email === e);
-  const ids: { id: string; email: string | null }[] = JSON.parse(localStorage.getItem(MY_REPORTS_KEY) ?? "[]");
-  const mine = [...new Set(ids.filter((x) => x.email === e).map((x) => x.id))];
-  const results = await Promise.allSettled(mine.map((id) => getIncident(id)));
-  return results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const snaps = loadSnapshots();
+  const list = await request<BackendProgress[]>("/api/me/incidents");
+  return list.map((p) => normalizeProgress(p, witnessDetails(snaps[p.incident_id]?.incident)));
+}
+
+/**
+ * Witness tracking. Signed-in reporters get live progress for reports linked to
+ * their account; otherwise we show this device's snapshot, marked as not live.
+ */
+// Reports this tab already learned aren't linked to the signed-in account (avoid 404 polling).
+const notLinked = new Set<string>();
+
+async function trackIncident(id: string): Promise<Incident> {
+  const snap = loadSnapshots()[id]?.incident;
+  const token = getToken("reporter");
+  if (token && !notLinked.has(`${token}:${id}`)) {
+    try {
+      const p = await request<BackendProgress>(`/api/me/incidents/${encodeURIComponent(id)}`);
+      const live = normalizeProgress(p, witnessDetails(snap));
+      if (snap) saveSnapshot(live, loadSnapshots()[id]?.email);
+      return live;
+    } catch (e) {
+      if (!snap) throw e;
+      notLinked.add(`${token}:${id}`);
+    }
+  }
+  if (snap) return { ...snap, notLive: true };
+  throw new Error("Sign in with the account linked to this report to see live updates.");
 }
 
 export async function getIncident(id: string): Promise<Incident> {
   if (USE_MOCK) return mockGetIncident(id);
+  if (getActiveRole() === "reporter") return trackIncident(id);
   return normalizeIncident(await request<BackendIncident>(`/api/incidents/${encodeURIComponent(id)}`));
 }
 

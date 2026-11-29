@@ -252,5 +252,8 @@ export function useAuth(role: Role) {
 }
 
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
-/** Indian mobile: optional +91 / 0, then 10 digits starting 6–9. */
-export const isPhone = (v: string) => /^(?:\+?91[\s-]?|0)?[6-9]\d{9}$/.test(v.replace(/[\s-]/g, ""));
+/** Phone number as the backend accepts it: optional +, then 7–20 digits (Indian or international). */
+export const isPhone = (v: string) => /^\+?[0-9][0-9\s().-]{5,29}$/.test(v.trim()) && (() => {
+  const digits = v.replace(/\D/g, "").length;
+  return digits >= 7 && digits <= 20;
+})();

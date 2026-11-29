@@ -85,6 +85,13 @@ export interface Incident {
 
   created_at: string;
   updated_at: string;
+
+  /** Witness view: the backend's restricted progress (no transcript or contact data). */
+  limited?: boolean;
+  /** Vehicles/injury/road/transcript came from this device's own report. */
+  witnessDetails?: boolean;
+  /** Showing the snapshot saved at submission — not live (guest, or not signed in). */
+  notLive?: boolean;
 }
 
 /** Optional reporter contact details, collected after the witness confirms. */

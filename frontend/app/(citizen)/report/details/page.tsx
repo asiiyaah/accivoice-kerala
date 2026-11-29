@@ -46,40 +46,39 @@ export default function ReporterDetails() {
   if (!ready || !report.analysis) return null;
   const analysis = report.analysis;
 
+  // The backend needs all three to file the report and send the tracking link.
   const errors = {
-    phone: form.phone.trim() && !isPhone(form.phone) ? "Enter a 10-digit mobile number" : null,
-    email: form.email.trim() && !isEmail(form.email) ? "Enter a valid email address" : null,
+    name: !form.name.trim() ? "Enter your name" : null,
+    phone: !form.phone.trim() ? "Enter your phone number" : !isPhone(form.phone) ? "Enter a valid phone number" : null,
+    email: !form.email.trim() ? "Enter your email" : !isEmail(form.email) ? "Enter a valid email address" : null,
   };
-  const invalid = Boolean(errors.phone || errors.email);
-  // A report must be placed on the map; never guess a position.
-  const needsLocation = !incidentCoords({
+  const invalid = Boolean(errors.name || errors.phone || errors.email);
+  // Without a map position the report still goes through — responders just can't
+  // auto-assign the nearest hospital. Never guess a position.
+  const unpinned = !incidentCoords({
     location: analysis.location,
     latitude: report.coords?.[0],
     longitude: report.coords?.[1],
   });
 
-  async function submit(withContact: boolean) {
-    if (busy || needsLocation) return;
-    if (withContact) {
-      setTouched(true);
-      if (invalid) return;
-    }
+  async function submit() {
+    if (busy) return;
+    setTouched(true);
+    if (invalid) return;
     setBusy(true);
     setError(null);
-    const contact = withContact
-      ? { name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim().toLowerCase() }
-      : null;
+    const contact = { name: form.name.trim(), phone: form.phone.trim(), email: form.email.trim().toLowerCase() };
     try {
       const incident = await createIncident({
         ...analysis,
         transcript: report.transcript,
         latitude: report.coords?.[0] ?? null,
         longitude: report.coords?.[1] ?? null,
-        reporter_name: contact?.name || null,
-        reporter_phone: contact?.phone || null,
-        reporter_email: contact?.email || null,
+        reporter_name: contact.name,
+        reporter_phone: contact.phone,
+        reporter_email: contact.email,
       });
-      if (contact && remember) localStorage.setItem(SAVED_KEY, JSON.stringify(contact));
+      if (remember) localStorage.setItem(SAVED_KEY, JSON.stringify(contact));
       if (!remember) localStorage.removeItem(SAVED_KEY);
       update({ incidentId: incident.id, contact });
       router.push("/report/submitted");
@@ -100,8 +99,7 @@ export default function ReporterDetails() {
       <section className="mt-8 flex-1 animate-rise">
         <h1 className="font-display text-[34px] font-bold leading-[1.05] tracking-tight">Almost done.</h1>
         <p className="mt-1.5 text-ink-2">
-          Where should we send tracking updates? <b className="text-ink">Optional</b> — you can submit without
-          them.
+          So we can send your tracking link — and responders can reach you if they need directions.
         </p>
 
         <div className="mt-5 flex items-center gap-3 rounded-2xl border border-line bg-card px-4 py-3 text-sm">
@@ -110,11 +108,11 @@ export default function ReporterDetails() {
           <span className="text-xs font-bold uppercase tracking-wider text-ink-3">{analysis.priority}</span>
         </div>
 
-        {needsLocation && (
-          <div role="alert" className="mt-3 space-y-3 rounded-2xl border-2 border-hazard bg-hazard-soft p-4 text-sm">
+        {unpinned && (
+          <div className="mt-3 space-y-3 rounded-2xl border border-hazard bg-hazard-soft p-4 text-sm">
             <p>
-              <b>We can&apos;t pin &ldquo;{analysis.location}&rdquo; on the map.</b> Share your location so responders can
-              find the accident — or go back and name a nearby junction or landmark.
+              <b>We can&apos;t pin &ldquo;{analysis.location}&rdquo; on the map.</b> You can still send the report — sharing
+              your location helps responders find it and assign the nearest hospital.
             </p>
             <LocationChip />
           </div>
@@ -124,11 +122,11 @@ export default function ReporterDetails() {
           className="mt-5 space-y-3"
           onSubmit={(e) => {
             e.preventDefault();
-            submit(true);
+            submit();
           }}
           noValidate
         >
-          <Field label="Name" hint="So responders know who reported it">
+          <Field label="Name" hint="So responders know who reported it" error={touched ? errors.name : null}>
             <input value={form.name} onChange={set("name")} autoComplete="name" className={inputCls} placeholder="Your name" />
           </Field>
           <Field label="Mobile" hint="Responders may call you for directions" error={touched ? errors.phone : null}>
@@ -139,7 +137,7 @@ export default function ReporterDetails() {
               inputMode="tel"
               autoComplete="tel"
               className={inputCls}
-              placeholder="98xxxxxxxx"
+              placeholder="98xxxxxxxx or +44…"
               aria-invalid={Boolean(touched && errors.phone)}
             />
           </Field>
@@ -174,7 +172,7 @@ export default function ReporterDetails() {
 
           <button
             type="submit"
-            disabled={busy || needsLocation}
+            disabled={busy}
             className="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-go py-[18px] text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.2)] transition active:translate-y-px disabled:opacity-60"
           >
             {busy ? "Sending report…" : (
@@ -185,18 +183,10 @@ export default function ReporterDetails() {
           </button>
         </form>
 
-        <button
-          type="button"
-          onClick={() => submit(false)}
-          disabled={busy || needsLocation}
-          className="mt-3 w-full py-2.5 text-center text-sm font-semibold text-ink-2 underline-offset-4 hover:underline"
-        >
-          Skip — submit without contact details
-        </button>
       </section>
 
       <p className="mt-4 text-center text-[11px] leading-relaxed text-ink-3">
-        Your details are only shared with responders for this incident.
+        Used for your tracking link and for responders to contact you. Hospitals don&apos;t see your contact details.
       </p>
     </main>
   );
@@ -220,7 +210,7 @@ function Field({
     <label className="block">
       <span className="flex items-baseline justify-between">
         <span className="text-sm font-bold">{label}</span>
-        <span className="text-[11px] text-ink-3">optional</span>
+        <span className="text-[11px] text-ink-3">required</span>
       </span>
       <span className="mt-1.5 block">{children}</span>
       <span className={`mt-1 block text-xs ${error ? "font-semibold text-signal" : "text-ink-3"}`}>{error ?? hint}</span>

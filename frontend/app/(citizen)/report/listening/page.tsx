@@ -1,12 +1,13 @@
 "use client";
 
+import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Icon from "@/components/Icon";
 import ReportHeader from "@/components/ReportHeader";
 import VoiceButton, { type VoiceLang } from "@/components/VoiceButton";
 import Waveform from "@/components/Waveform";
-import { analyze } from "@/lib/api";
+import { SignInRequiredError, analyze } from "@/lib/api";
 import { useReport } from "@/lib/report-store";
 
 export default function Listening() {
@@ -19,6 +20,7 @@ export default function Listening() {
   const [seconds, setSeconds] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [needsSignIn, setNeedsSignIn] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const baseRef = useRef(""); // text present before the current mic session
   const typingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -62,11 +64,15 @@ export default function Listening() {
     if (!transcript || busy) return;
     setBusy(true);
     setError(null);
+    setNeedsSignIn(false);
+    // Keep their words if they have to leave this screen (e.g. to sign in).
+    update({ transcript });
     try {
       const analysis = await analyze(transcript);
       update({ transcript, analysis, incidentId: null });
       router.push("/report/review");
     } catch (e) {
+      setNeedsSignIn(e instanceof SignInRequiredError);
       setError(e instanceof Error ? e.message : "Something went wrong");
       setBusy(false);
     }
@@ -129,9 +135,28 @@ export default function Listening() {
           </p>
 
           {error && (
-            <p role="alert" className="mt-3 rounded-xl bg-signal/15 p-3 text-sm font-medium text-red-200">
-              {error}
-            </p>
+            <div role="alert" className="mt-3 rounded-xl bg-signal/15 p-3 text-sm font-medium text-red-200">
+              <p>{error}</p>
+              {needsSignIn && (
+                <>
+                  <p className="mt-1 text-red-200/80">What you said is kept. If someone is in danger, call 112 now.</p>
+                  <div className="mt-2.5 flex gap-2">
+                    <Link
+                      href="/login?next=/report/listening"
+                      className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-night"
+                    >
+                      Sign in
+                    </Link>
+                    <Link href="/create-account" className="rounded-lg border border-white/30 px-3 py-2 text-xs font-bold text-white">
+                      Create account
+                    </Link>
+                    <a href="tel:112" className="ml-auto rounded-lg bg-signal px-3 py-2 text-xs font-bold text-white">
+                      Call 112
+                    </a>
+                  </div>
+                </>
+              )}
+            </div>
           )}
         </section>
 

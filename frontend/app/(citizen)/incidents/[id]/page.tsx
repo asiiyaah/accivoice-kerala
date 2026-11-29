@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import AccidentSummary from "@/components/AccidentSummary";
@@ -86,8 +87,8 @@ export default function IncidentStatus() {
             <p className="mt-1 font-mono text-[30px] font-bold leading-none tracking-wide text-hazard">{incident.id}</p>
           </div>
           <p className="mt-1 inline-flex items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider">
-            {!resolved && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-signal" />}
-            {resolved ? "Closed" : "Live"}
+            {!resolved && !incident.notLive && <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-signal" />}
+            {resolved ? "Closed" : incident.notLive ? "Saved copy" : "Live"}
           </p>
         </div>
         <div className="px-5 pb-5 pt-4">
@@ -97,6 +98,18 @@ export default function IncidentStatus() {
           </p>
         </div>
       </header>
+
+      {incident.notLive && (
+        <div className="rounded-2xl border border-hazard bg-hazard-soft p-4 text-sm">
+          <p>
+            <b>This is the status when you sent the report.</b> To see live updates, open the link we emailed you to create
+            your account — or sign in if you already linked this report.
+          </p>
+          <Link href={`/login?next=${encodeURIComponent(`/incidents/${incident.id}`)}`} className="mt-2 inline-flex font-bold text-signal">
+            Sign in →
+          </Link>
+        </div>
+      )}
 
       <section aria-labelledby="response-h">
         <h2 id="response-h" className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3">
@@ -136,12 +149,15 @@ export default function IncidentStatus() {
         <Timeline events={incident.timeline ?? []} />
       </section>
 
-      <section aria-labelledby="details-h">
-        <h2 id="details-h" className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3">
-          Your report
-        </h2>
-        <AccidentSummary data={incident} title="Confirmed by you" />
-      </section>
+      {/* The backend's witness view omits report details; show them only if this device has them. */}
+      {(!incident.limited || incident.witnessDetails) && (
+        <section aria-labelledby="details-h">
+          <h2 id="details-h" className="mb-2.5 text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3">
+            Your report
+          </h2>
+          <AccidentSummary data={incident} title="Confirmed by you" />
+        </section>
+      )}
 
       <p className="text-center text-xs text-ink-3">
         {error ? (
