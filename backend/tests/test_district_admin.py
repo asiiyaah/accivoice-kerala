@@ -30,6 +30,7 @@ def report(client, lat_lon, location="Test junction"):
     response = client.post("/api/incidents", json={
         "name": "Witness", "phone": "9847000000", "email": "witness@example.com",
         "location": location, "latitude": lat_lon[0], "longitude": lat_lon[1], "priority": "HIGH",
+        "injury_reported": True,
     })
     assert response.status_code == 201, response.text
     return response.json()["incident_id"]

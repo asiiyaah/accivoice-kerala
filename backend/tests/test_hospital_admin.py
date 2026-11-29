@@ -194,7 +194,7 @@ def test_police_cannot_change_hospital_or_ambulance_state(client):
     create_hospital(client)
     incident = client.post("/api/incidents", json={
         "name": "Witness", "phone": "+15555550123", "email": "witness@example.com",
-        "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567,
+        "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567, "injury_reported": True,
     }).json()
     incident_id = incident["incident_id"]
     assert client.post(
@@ -217,7 +217,7 @@ def test_hospital_decline_is_timeline_visible_and_rejects_ambulance_actions(clie
     _, headers = create_hospital_user(client, hospital["id"])
     incident = client.post("/api/incidents", json={
         "name": "Witness", "phone": "+15555550123", "email": "decline@example.com",
-        "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567,
+        "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567, "injury_reported": True,
     }).json()
     incident_id = incident["incident_id"]
     declined = client.post(
@@ -246,7 +246,7 @@ def test_hospital_decline_reassigns_to_nearest_other_active_hospital(client):
     report = client.post("/api/incidents", json={
         "name": "Witness", "phone": "+15555550123", "email": "reassign@example.com",
         "location": "Kakkanad Junction", "latitude": 10.0123, "longitude": 76.3567,
-        "transcript": "Rider has private medical details",
+        "injury_reported": True, "transcript": "Rider has private medical details",
     })
     assert report.status_code == 201, report.text
     incident_id = report.json()["incident_id"]
@@ -272,7 +272,7 @@ def test_hospital_decline_reassigns_to_nearest_other_active_hospital(client):
 def test_report_with_missing_coordinates_remains_unassigned_and_trackable(client):
     report = client.post("/api/incidents", json={
         "name": "Witness", "phone": "+15555550123", "email": "no-coordinates@example.com",
-        "location": "Near the old bridge",
+        "location": "Near the old bridge", "injury_reported": True,
     })
     assert report.status_code == 201, report.text
     body = report.json()
@@ -295,7 +295,7 @@ def test_hospital_locator_failure_does_not_undo_report(client, monkeypatch):
     monkeypatch.setattr(incident_routes, "find_nearest_hospital", broken_locator)
     report = client.post("/api/incidents", json={
         "name": "Witness", "phone": "+15555550123", "email": "lookup-failure@example.com",
-        "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567,
+        "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567, "injury_reported": True,
     })
     assert report.status_code == 201, report.text
     assert report.json()["hospital"] is None
@@ -320,7 +320,7 @@ def test_hospital_notification_failure_does_not_undo_assignment(client):
     main_module.app.dependency_overrides[get_email_service] = FailingHospitalEmailService
     report = client.post("/api/incidents", json={
         "name": "Witness", "phone": "+15555550123", "email": "notify-failure@example.com",
-        "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567,
+        "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567, "injury_reported": True,
     })
     assert report.status_code == 201, report.text
     assert report.json()["hospital"]["id"] == hospital["id"]
