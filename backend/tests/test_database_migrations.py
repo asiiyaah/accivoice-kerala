@@ -12,7 +12,7 @@ from sqlalchemy.schema import CreateTable
 
 os.environ.setdefault("JWT_SECRET_KEY", "test-only-jwt-secret-do-not-deploy-123456789")
 
-from app.database import Base
+from app.database import Base, build_engine
 from app.models.hospital import Hospital
 from app.models.incident import Incident, IncidentEvent
 from app.models.incident_claim import IncidentClaim
@@ -39,6 +39,20 @@ def test_all_orm_tables_compile_for_postgresql():
     assert "ck_users_hospital_role_membership" in rendered["users"]
     assert "ON DELETE CASCADE" in rendered["incident_events"]
     assert "ON DELETE CASCADE" in rendered["guest_tracking_credentials"]
+
+
+def test_supabase_engine_requires_ssl_and_keeps_stronger_ssl_modes():
+    engine = build_engine(
+        "postgresql://aws-example.pooler.supabase.com:5432/postgres"
+    )
+    assert engine.url.query["sslmode"] == "require"
+    engine.dispose()
+
+    engine = build_engine(
+        "postgresql://aws-example.pooler.supabase.com:5432/postgres?sslmode=verify-full"
+    )
+    assert engine.url.query["sslmode"] == "verify-full"
+    engine.dispose()
 
 
 def test_incident_ids_are_atomically_reserved_in_sqlite(tmp_path):
@@ -71,7 +85,7 @@ def test_alembic_initial_revision_creates_all_seven_tables(tmp_path):
     config.attributes["database_url"] = f"sqlite:///{tmp_path / 'migrated.db'}"
     command.upgrade(config, "head")
 
-    engine = create_engine(config.attributes["database_url"])
+    engine = build_engine(config.attributes["database_url"])
     tables = set(inspect(engine).get_table_names())
     assert {
         "users",
@@ -89,7 +103,7 @@ def test_alembic_initial_revision_creates_all_seven_tables(tmp_path):
 
     command.downgrade(config, "base")
     command.upgrade(config, "head")
-    engine = create_engine(config.attributes["database_url"])
+    engine = build_engine(config.attributes["database_url"])
     assert set(inspect(engine).get_table_names()) >= {"users", "incidents", "guest_tracking_credentials"}
     engine.dispose()
 
@@ -200,7 +214,7 @@ def test_postgresql_migration_and_schema_constraints():
     config = Config(str(Path(__file__).resolve().parents[1] / "alembic.ini"))
     config.attributes["database_url"] = os.environ["TEST_POSTGRESQL_URL"]
     command.upgrade(config, "head")
-    engine = create_engine(config.attributes["database_url"])
+    engine = build_engine(config.attributes["database_url"])
     assert set(inspect(engine).get_table_names()) >= {
         "users", "reporters", "incidents", "incident_events", "hospitals",
         "incident_claims", "guest_tracking_credentials", "alembic_version",

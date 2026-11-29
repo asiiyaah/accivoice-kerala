@@ -91,6 +91,9 @@ def create_incident(
         **payload.model_dump(exclude={"name", "phone", "email"}),
     )
     db.add(incident)
+    # PostgreSQL checks foreign keys immediately; persist the parent before
+    # adding incident-scoped claim and guest-tracking credentials below.
+    db.flush()
     add_event(db, incident, "ACCIDENT_REPORTED", f"Accident reported at {incident.location}")
     raw_claim_token: str | None = None
     now = utc_now()

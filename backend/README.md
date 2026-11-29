@@ -28,7 +28,7 @@ If PowerShell blocks activation, use `Set-ExecutionPolicy -Scope Process Bypass`
 
 ## Configuration and run
 
-SQLite is the local development default (`sqlite:///./accivoice.db`). Production uses Supabase PostgreSQL. `DATABASE_URL` controls the database connection, and the same SQLAlchemy models serve both databases. Copy `.env.example` to `.env` for local development. In deployment, set `DATABASE_URL` to the PostgreSQL URL copied from the Supabase dashboard's **Connect** dialog; do not construct or commit the URL. Keep the configured SSL mode from Supabase's connection string. The app uses FastAPI → SQLAlchemy → PostgreSQL, not the Supabase Data API.
+SQLite is the local development default (`sqlite:///./accivoice.db`). Production uses Supabase PostgreSQL. `DATABASE_URL` controls the database connection, and the same SQLAlchemy models serve both databases. Copy `.env.example` to `.env` for local development. In deployment, set `DATABASE_URL` to the PostgreSQL URL copied from the Supabase dashboard's **Connect** dialog; do not construct or commit the URL. The current backend connection uses Supabase's shared **Session pooler** on port `5432`, appropriate for a persistent backend that needs IPv4; use a direct connection when the runtime has IPv6. Supabase connections require SSL: the engine adds `sslmode=require` when the supplied Supabase URL omits an SSL mode and preserves stronger `verify-ca`/`verify-full` settings. The app uses FastAPI → SQLAlchemy → PostgreSQL, not the Supabase Data API.
 
 Schema changes are versioned with Alembic. A fresh database must be migrated before the API is started. From the `backend` directory, run migrations locally with:
 

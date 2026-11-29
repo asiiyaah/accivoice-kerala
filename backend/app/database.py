@@ -5,6 +5,7 @@ import hashlib
 from pathlib import Path
 
 from sqlalchemy import MetaData, Table, create_engine, inspect, select, text
+from sqlalchemy.engine import make_url
 from sqlalchemy.schema import CreateTable
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -14,7 +15,7 @@ from app.time_utils import utc_now
 
 
 def normalize_database_url(database_url: str) -> str:
-    """Select psycopg 3 for Render's standard PostgreSQL URL forms."""
+    """Select psycopg 3 for supported PostgreSQL URL forms."""
     if database_url.startswith("postgres://"):
         return "postgresql+psycopg://" + database_url[len("postgres://") :]
     if database_url.startswith("postgresql://"):
@@ -22,10 +23,17 @@ def normalize_database_url(database_url: str) -> str:
     return database_url
 
 
-def build_engine(database_url: str):
+def build_engine(database_url: str, **engine_options):
     """Build a SQLAlchemy engine with backend-specific connection options."""
-    connect_args = {"check_same_thread": False} if database_url.startswith("sqlite") else {}
-    return create_engine(normalize_database_url(database_url), connect_args=connect_args, pool_pre_ping=True)
+    parsed_url = make_url(normalize_database_url(database_url))
+    connect_args = {"check_same_thread": False} if parsed_url.get_backend_name() == "sqlite" else {}
+    host = parsed_url.host or ""
+    is_supabase = host.endswith(".supabase.co") or host.endswith(".pooler.supabase.com")
+    if parsed_url.get_backend_name() == "postgresql" and is_supabase:
+        sslmode = parsed_url.query.get("sslmode")
+        if sslmode not in {"require", "verify-ca", "verify-full"}:
+            parsed_url = parsed_url.set(query={**parsed_url.query, "sslmode": "require"})
+    return create_engine(parsed_url, connect_args=connect_args, pool_pre_ping=True, **engine_options)
 
 
 engine = build_engine(settings.database_url)
