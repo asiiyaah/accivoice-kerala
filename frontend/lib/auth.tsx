@@ -107,6 +107,17 @@ function loadUsers(): StoredUser[] {
   localStorage.setItem(USERS_KEY, JSON.stringify(SEED));
   return SEED;
 }
+/** Mock: is this hospital deactivated in the admin's hospital list? */
+function mockHospitalInactive(name?: string): boolean {
+  if (!name) return false;
+  try {
+    const list: { name: string; active: boolean }[] = JSON.parse(localStorage.getItem("accivoice.mock.hospitals.v1") ?? "[]");
+    return list.some((h) => h.name === name && !h.active);
+  } catch {
+    return false;
+  }
+}
+
 const saveUsers = (users: StoredUser[]) => localStorage.setItem(USERS_KEY, JSON.stringify(users));
 const strip = ({ password: _p, ...u }: StoredUser): User => u;
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -135,6 +146,9 @@ export const authApi = {
     await delay(400);
     const u = loadUsers().find((x) => x.email === normEmail(email));
     if (!u || u.password !== password) throw new Error("Invalid email or password");
+    // Same rule as the backend: deactivated users, or users of a deactivated hospital, can't sign in.
+    if (u.isActive === false || (u.role === "hospital" && mockHospitalInactive(u.hospitalName)))
+      throw new Error("This account is inactive");
     checkRole(u, role);
     return { user: strip(u) };
   },
@@ -190,6 +204,25 @@ export const authApi = {
     const user: StoredUser = { ...input, email, id: `u-${Date.now().toString(36)}` };
     saveUsers([...users, user]);
     return strip(user);
+  },
+
+  /** Admin (mock mode): edit a staff account. */
+  async updateStaff(id: string, patch: { name?: string; email?: string; password?: string; isActive?: boolean }): Promise<User> {
+    await delay(250);
+    const users = loadUsers();
+    const i = users.findIndex((u) => u.id === id);
+    if (i < 0) throw new Error("Hospital user not found");
+    if (patch.email && users.some((u, j) => j !== i && u.email === normEmail(patch.email!)))
+      throw new Error("An account with this email already exists");
+    users[i] = {
+      ...users[i],
+      ...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+      ...(patch.email !== undefined ? { email: normEmail(patch.email) } : {}),
+      ...(patch.password !== undefined ? { password: patch.password } : {}),
+      ...(patch.isActive !== undefined ? { isActive: patch.isActive } : {}),
+    };
+    saveUsers(users);
+    return strip(users[i]);
   },
 
   async listUsers(role?: Role): Promise<User[]> {

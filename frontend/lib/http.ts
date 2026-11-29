@@ -26,7 +26,12 @@ export async function request<T>(path: string, init?: RequestInit): Promise<T> {
     writeSession(role, null);
     throw new Error("Your session has expired. Please sign in again.");
   }
-  if (!res.ok) throw new Error(await errorMessage(res));
+  if (!res.ok) {
+    const message = await errorMessage(res);
+    // An admin deactivated this account (or its hospital): end the session too.
+    if (res.status === 403 && token && /inactive/i.test(message)) writeSession(role, null);
+    throw new Error(message);
+  }
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }

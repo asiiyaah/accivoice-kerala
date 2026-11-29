@@ -10,7 +10,8 @@ import type {
   ResponseUpdate,
   VoiceUpdateResult,
 } from "@/types/incident";
-import { FACILITIES, coordsFor, nearby } from "./geo";
+import { mockActiveHospitals } from "./admin";
+import { FACILITIES, coordsFor, distanceKm } from "./geo";
 
 const PLACES = [
   "Kakkanad Junction",
@@ -254,16 +255,19 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
   };
   // Like the backend: assign and notify the nearest hospital when we know where it is.
   if (lat != null && lon != null) {
-    const [nearest] = nearby([lat, lon], "hospital", 1);
+    // Nearest *active* hospital from the admin's list (like the backend's assignment).
+    const [nearest] = mockActiveHospitals()
+      .map((h) => ({ ...h, distance: distanceKm([lat, lon], [h.latitude!, h.longitude!]) }))
+      .sort((a, b) => a.distance - b.distance);
     if (nearest) {
       incident.hospital_status = "NOTIFIED";
       incident.selected_hospital = nearest.name;
       incident.hospital = {
-        id: 0,
+        id: nearest.id,
         name: nearest.name,
-        address: "",
-        latitude: nearest.latitude,
-        longitude: nearest.longitude,
+        address: nearest.address,
+        latitude: nearest.latitude!,
+        longitude: nearest.longitude!,
         distance_km: Math.round(nearest.distance * 100) / 100,
       };
       incident.timeline!.push(

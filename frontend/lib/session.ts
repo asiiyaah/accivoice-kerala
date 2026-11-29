@@ -14,6 +14,8 @@ export interface User {
   /** Hospital users: the hospital they operate. */
   hospitalId?: string;
   hospitalName?: string;
+  /** false = deactivated by an admin. */
+  isActive?: boolean;
 }
 
 export interface Session {

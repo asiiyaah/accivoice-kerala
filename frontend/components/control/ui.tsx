@@ -112,9 +112,12 @@ export function PageHeader({
       <div className="flex items-center gap-4">
         <div className="text-right text-xs">
           <p className="font-mono text-base font-bold text-white/85">{clock(new Date(now).toISOString())}</p>
-          <p className={error || stale ? "font-semibold text-hazard" : "text-white/40"}>
-            {error ? "Connection issue — retrying" : secs === null ? "Connecting…" : stale ? `Stale · updated ${secs}s ago` : "Live · auto-refresh"}
-          </p>
+          {/* Pages that don't poll (updatedAt omitted) show no live status. */}
+          {(updatedAt !== undefined || error) && (
+            <p className={error || stale ? "font-semibold text-hazard" : "text-white/40"}>
+              {error ? "Connection issue — retrying" : secs === null ? "Connecting…" : stale ? `Stale · updated ${secs}s ago` : "Live · auto-refresh"}
+            </p>
+          )}
         </div>
         {right}
       </div>
