@@ -72,8 +72,9 @@ def test_all_orm_tables_compile_for_postgresql():
         table.name: str(CreateTable(table).compile(dialect=postgresql.dialect()))
         for table in Base.metadata.sorted_tables
     }
-    assert len(rendered) == 7
+    assert len(rendered) == 8
     assert "JSON" in rendered["incidents"]
+    assert "JSON" in rendered["audit_log"]
     assert "ck_users_hospital_role_membership" in rendered["users"]
     assert "ON DELETE CASCADE" in rendered["incident_events"]
     assert "ON DELETE CASCADE" in rendered["guest_tracking_credentials"]

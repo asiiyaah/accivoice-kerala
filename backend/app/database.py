@@ -112,6 +112,27 @@ def get_db() -> Generator[Session, None, None]:
         db.close()
 
 
+def _backfill_districts(target_engine: Engine) -> None:
+    """Fill missing hospital/incident districts from coordinates (nearest district HQ)."""
+    from app.services.districts import district_for
+
+    inspector = inspect(target_engine)
+    with target_engine.begin() as connection:
+        for table in ("hospitals", "incidents"):
+            # Very old prototype schemas may predate coordinates; nothing to derive there.
+            columns = {column["name"] for column in inspector.get_columns(table)}
+            if not {"district", "latitude", "longitude"} <= columns:
+                continue
+            rows = connection.execute(text(
+                f"SELECT id, latitude, longitude FROM {table} "
+                "WHERE district IS NULL AND latitude IS NOT NULL AND longitude IS NOT NULL"
+            )).fetchall()
+            for row_id, latitude, longitude in rows:
+                code = district_for(latitude, longitude)
+                if code:
+                    connection.execute(text(f"UPDATE {table} SET district = :code WHERE id = :id"), {"code": code, "id": row_id})
+
+
 def init_db(target_engine: Engine = engine) -> None:
     """Initialize/upgrade a local SQLite database for development and tests.
 
@@ -121,7 +142,7 @@ def init_db(target_engine: Engine = engine) -> None:
         raise RuntimeError("init_db is SQLite-only; run 'alembic upgrade head' for PostgreSQL")
 
     # Import models before create_all so their tables are registered on Base.
-    from app.models import GuestTrackingCredential, Hospital, Incident, IncidentClaim, Reporter, User, incident  # noqa: F401
+    from app.models import AuditLog, GuestTrackingCredential, Hospital, Incident, IncidentClaim, Reporter, User, incident  # noqa: F401
 
     Base.metadata.create_all(bind=target_engine)
     user_columns = {column["name"]: column for column in inspect(target_engine).get_columns("users")}
@@ -148,6 +169,9 @@ def init_db(target_engine: Engine = engine) -> None:
         ("incidents", "hospital_id", "INTEGER REFERENCES hospitals(id)"),
         ("incident_events", "actor_role", "VARCHAR(16)"),
         ("incident_events", "actor_id", "INTEGER"),
+        ("hospitals", "district", "VARCHAR(8)"),
+        ("users", "district", "VARCHAR(8)"),
+        ("incidents", "district", "VARCHAR(8)"),
     ):
         columns = {column["name"] for column in inspect(target_engine).get_columns(table_name)}
         if column_name not in columns:
@@ -160,6 +184,9 @@ def init_db(target_engine: Engine = engine) -> None:
         connection.exec_driver_sql(
             "CREATE INDEX IF NOT EXISTS ix_incidents_hospital_id ON incidents (hospital_id)"
         )
+        for table in ("hospitals", "users", "incidents"):
+            connection.exec_driver_sql(f"CREATE INDEX IF NOT EXISTS ix_{table}_district ON {table} (district)")
+    _backfill_districts(target_engine)
     # create_all does not add new columns to an existing prototype database.
     if "reporter_id" not in {column["name"] for column in inspect(target_engine).get_columns("incidents")}:
         with target_engine.begin() as connection:

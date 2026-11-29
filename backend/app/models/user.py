@@ -26,5 +26,7 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(16), index=True)
     hospital_id: Mapped[int | None] = mapped_column(ForeignKey("hospitals.id"), nullable=True, index=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    # DISTRICT_ADMIN: the district they manage (required). Other roles: unused (NULL).
+    district: Mapped[str | None] = mapped_column(String(8), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     hospital: Mapped["Hospital | None"] = relationship(back_populates="users")

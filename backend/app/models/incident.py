@@ -27,6 +27,9 @@ class Incident(Base):
     hospital_status: Mapped[str] = mapped_column(String(24), default="PENDING")
     traffic_status: Mapped[str] = mapped_column(String(24), default="NORMAL")
     hospital_id: Mapped[int | None] = mapped_column(ForeignKey("hospitals.id"), nullable=True, index=True)
+    # District where the accident happened (nearest district HQ to the coordinates).
+    # For district-scoped viewing and reporting only — never for routing.
+    district: Mapped[str | None] = mapped_column(String(8), nullable=True, index=True)
     reporter_id: Mapped[int | None] = mapped_column(ForeignKey("reporters.id"), nullable=True, index=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, onupdate=utc_now)

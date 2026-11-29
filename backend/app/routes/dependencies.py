@@ -94,3 +94,30 @@ def require_hospital(current_user: User = Depends(get_current_user), db: Session
     if hospital is None or not hospital.active or not current_user.is_active:
         raise HTTPException(status_code=403, detail="Hospital account is inactive")
     return current_user
+
+
+# ---- Admin scope ----------------------------------------------------------------------
+# ADMIN is the state-level administrator (all districts). DISTRICT_ADMIN manages one
+# district: its hospitals, their staff, and read-only views of its incidents.
+
+
+def require_any_admin(current_user: User = Depends(get_current_user)) -> User:
+    if current_user.role == "DISTRICT_ADMIN" and not current_user.district:
+        raise HTTPException(status_code=403, detail="District admin has no district assigned")
+    if current_user.role not in {"ADMIN", "DISTRICT_ADMIN"}:
+        raise HTTPException(status_code=403, detail="Admin role required")
+    return current_user
+
+
+def admin_district(user: User) -> str | None:
+    """The district an admin is limited to, or None for the state admin (all districts)."""
+    return user.district if user.role == "DISTRICT_ADMIN" else None
+
+
+def require_incident_viewer(current_user: User = Depends(get_current_user)) -> User:
+    """Police and state admins see all incidents; district admins see their district (read-only)."""
+    if current_user.role == "DISTRICT_ADMIN":
+        return require_any_admin(current_user)
+    if current_user.role not in {"POLICE", "ADMIN"}:
+        raise HTTPException(status_code=403, detail="Police or admin role required")
+    return current_user

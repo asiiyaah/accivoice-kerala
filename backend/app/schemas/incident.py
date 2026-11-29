@@ -80,6 +80,7 @@ class IncidentOut(BaseModel):
     ambulance_status: AmbulanceStatus
     hospital_status: HospitalStatus
     traffic_status: TrafficStatus
+    district: str | None = None
     created_at: UTCDateTime
     updated_at: UTCDateTime
     timeline: list[IncidentEventOut]
