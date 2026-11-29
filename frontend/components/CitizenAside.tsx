@@ -1,7 +1,6 @@
 "use client";
 
 import { useT } from "@/lib/i18n";
-import Link from "next/link";
 import Icon from "./Icon";
 import { Brand } from "./ReportHeader";
 
@@ -51,12 +50,7 @@ export default function CitizenAside() {
             </span>
           </span>
         </a>
-        <p className="flex items-center justify-between text-xs text-ink-3">
-          <span>{t("aside.proto")}</span>
-          <Link href="/control" className="font-semibold text-ink-2 hover:text-ink">
-            Control room →
-          </Link>
-        </p>
+        <p className="text-xs text-ink-3">{t("aside.proto")}</p>
       </div>
     </aside>
   );

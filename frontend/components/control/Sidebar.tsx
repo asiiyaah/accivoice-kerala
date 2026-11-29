@@ -87,22 +87,6 @@ function Footer() {
   const router = useRouter();
   return (
     <div className="mt-auto space-y-3 pt-6">
-      <div className="space-y-0.5">
-        <Link
-          href="/"
-          target="_blank"
-          className="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-semibold text-white/60 hover:bg-white/5 hover:text-white"
-        >
-          Witness app <Icon name="arrow" className="h-4 w-4 -rotate-45" />
-        </Link>
-        <Link
-          href="/hospital"
-          target="_blank"
-          className="flex items-center justify-between rounded-xl px-3 py-2 text-sm font-semibold text-white/60 hover:bg-white/5 hover:text-white"
-        >
-          Hospital desk <Icon name="arrow" className="h-4 w-4 -rotate-45" />
-        </Link>
-      </div>
       {user && (
         <div className="flex items-center gap-3 rounded-xl border border-night-line px-3 py-2.5">
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-white/10">
