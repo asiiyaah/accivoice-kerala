@@ -27,7 +27,7 @@ function TopBar() {
             <Icon name="hospital" className="h-5 w-5" strokeWidth={2.2} />
           </span>
           <span className="min-w-0 leading-none">
-            <span className="block truncate font-display text-[17px] font-bold tracking-tight">{user?.hospitalName}</span>
+            <span className="block truncate font-display text-[17px] font-bold tracking-tight">{user?.hospitalName ?? user?.name}</span>
             <span className="mt-0.5 block text-[10px] font-bold uppercase tracking-[0.22em] text-white/40">
               AcciVoice · Emergency desk
             </span>

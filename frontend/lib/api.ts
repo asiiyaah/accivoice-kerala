@@ -22,47 +22,10 @@ import {
   parseVoiceUpdate,
 } from "./mock";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+import { MOCK_ANALYZE, USE_MOCK } from "./config";
+import { request } from "./http";
 
-/** true = incidents/response use the in-browser mock instead of the backend. */
-export const USE_MOCK = process.env.NEXT_PUBLIC_USE_MOCK !== "false";
-
-/**
- * /api/analyze belongs to the AI pipeline and may land later than the incident API.
- * Defaults to USE_MOCK; set NEXT_PUBLIC_MOCK_ANALYZE=true to use the real incident
- * backend with mock extraction.
- */
-export const MOCK_ANALYZE =
-  process.env.NEXT_PUBLIC_MOCK_ANALYZE !== undefined
-    ? process.env.NEXT_PUBLIC_MOCK_ANALYZE === "true"
-    : USE_MOCK;
-
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}${path}`, {
-      ...init,
-      headers: { "Content-Type": "application/json", ...init?.headers },
-    });
-  } catch {
-    throw new Error("Can't reach the server. Check your connection and try again.");
-  }
-  if (!res.ok) throw new Error(await errorMessage(res));
-  return res.json() as Promise<T>;
-}
-
-/** FastAPI errors look like {detail: string} or {detail: [{msg, loc}]}. */
-async function errorMessage(res: Response): Promise<string> {
-  try {
-    const body = await res.json();
-    if (typeof body?.detail === "string") return body.detail;
-    if (Array.isArray(body?.detail))
-      return body.detail.map((d: { msg?: string; loc?: unknown[] }) => `${d.loc?.slice(-1)[0] ?? "field"}: ${d.msg}`).join("; ");
-  } catch {
-    /* not JSON */
-  }
-  return `Request failed (${res.status} ${res.statusText})`;
-}
+export { MOCK_ANALYZE, USE_MOCK };
 
 // ---- Backend → frontend shape ------------------------------------------------------
 

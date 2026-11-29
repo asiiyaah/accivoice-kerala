@@ -3,6 +3,7 @@
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { type Role, useAuth } from "@/lib/auth";
+import { setActiveRole } from "@/lib/session";
 
 /**
  * Renders children only when signed in for `role`; otherwise sends the user to
@@ -18,6 +19,8 @@ export default function RequireRole({
   loginPath: string;
   children: React.ReactNode;
 }) {
+  // API calls made from this area carry this role's token.
+  setActiveRole(role);
   const { user, ready } = useAuth(role);
   const router = useRouter();
   const path = usePathname();

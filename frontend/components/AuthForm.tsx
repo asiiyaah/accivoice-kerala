@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { DEMO_PASSWORD, isEmail, type Role, type User, useAuth } from "@/lib/auth";
+import { DEMO_PASSWORD, MIN_PASSWORD, USE_MOCK_AUTH, isEmail, type Role, type User, useAuth } from "@/lib/auth";
 
 type Mode = "login" | "register";
 
 /**
  * Sign-in / create-account form shared by every role.
+ * `role` limits which account type may sign in here; omit it on the shared /login,
+ * where any account signs in and is routed to its own area.
  * Reporters can register; staff accounts (police/hospital/admin) are created by an admin.
  */
 export default function AuthForm({
@@ -17,15 +19,15 @@ export default function AuthForm({
   demoEmail,
   onDone,
 }: {
-  role: Role;
+  role?: Role;
   tone?: "light" | "dark";
   initialMode?: Mode;
   initialEmail?: string;
   demoEmail?: string;
   onDone: (user: User) => void;
 }) {
-  const { login, register } = useAuth(role);
-  const canRegister = role === "reporter";
+  const { login, register } = useAuth(role ?? "reporter");
+  const canRegister = role === "reporter" || role === undefined;
   const [mode, setMode] = useState<Mode>(canRegister ? initialMode : "login");
   const [name, setName] = useState("");
   const [email, setEmail] = useState(initialEmail);
@@ -39,6 +41,8 @@ export default function AuthForm({
     if (busy) return;
     if (!isEmail(email)) return setError("Enter a valid email address.");
     if (!password) return setError("Enter your password.");
+    if (mode === "register" && password.length < MIN_PASSWORD)
+      return setError(`Password must be at least ${MIN_PASSWORD} characters.`);
     setBusy(true);
     setError(null);
     try {
@@ -108,7 +112,7 @@ export default function AuthForm({
             onChange={(e) => setPassword(e.target.value)}
             className={input}
           />
-          {mode === "register" && <p className={`mt-1 text-xs ${dark ? "text-white/40" : "text-ink-3"}`}>At least 6 characters.</p>}
+          {mode === "register" && <p className={`mt-1 text-xs ${dark ? "text-white/40" : "text-ink-3"}`}>At least {MIN_PASSWORD} characters.</p>}
         </div>
 
         {error && (
@@ -144,7 +148,7 @@ export default function AuthForm({
         </button>
       )}
       <p className={`mt-3 text-center text-[11px] ${dark ? "text-white/35" : "text-ink-3"}`}>
-        Simulated sign-in for the prototype — don&apos;t use a real password.
+        {USE_MOCK_AUTH ? "Demo mode — simulated sign-in. Don't use a real password." : "Secure sign-in to the AcciVoice server."}
       </p>
     </div>
   );

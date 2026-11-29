@@ -1,3 +1,4 @@
+import ActiveRole from "@/components/ActiveRole";
 import CitizenAside from "@/components/CitizenAside";
 import OfflineBanner from "@/components/OfflineBanner";
 
@@ -8,6 +9,7 @@ import OfflineBanner from "@/components/OfflineBanner";
 export default function CitizenLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="grain min-h-dvh bg-paper text-ink">
+      <ActiveRole role="reporter" />
       <OfflineBanner />
       <div className="lg:mx-auto lg:grid lg:max-w-6xl lg:grid-cols-[minmax(0,1fr)_28rem] lg:gap-14 lg:px-10 xl:gap-20">
         <CitizenAside />

@@ -1,38 +1,83 @@
 "use client";
 
 /**
- * Demo authentication — SIMULATED.
- * The backend has no auth endpoints yet, so accounts live in this browser's
- * localStorage. Passwords are stored in plain text: never reuse a real password.
- * Swap the functions in `authApi` for real calls when the backend adds auth.
+ * Authentication.
+ * - Live mode (NEXT_PUBLIC_USE_MOCK=false): the backend's /api/auth routes issue a JWT,
+ *   stored per role and attached to API calls by lib/http.
+ * - Mock mode: SIMULATED demo accounts in this browser's localStorage (plain-text
+ *   passwords — never reuse a real one).
  */
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { USE_MOCK } from "./api";
+import { USE_MOCK } from "./config";
+import { request } from "./http";
+import {
+  type Role,
+  type Session,
+  type Sessions,
+  type User,
+  SESSION_KEY,
+  SESSIONS_CHANGED,
+  readSessions,
+  writeSession,
+} from "./session";
 
-export type Role = "reporter" | "police" | "hospital" | "admin";
+export type { Role, User } from "./session";
 
-export interface User {
-  id: string;
-  role: Role;
+/** true when sign-in is simulated (mock mode). */
+export const USE_MOCK_AUTH = USE_MOCK;
+
+/** Backend password rule (RegisterRequest / ClaimRequest). */
+export const MIN_PASSWORD = 8;
+
+export const ROLE_LABEL: Record<Role, string> = {
+  reporter: "reporter",
+  police: "police",
+  hospital: "hospital",
+  admin: "admin",
+};
+
+/** Where each role lands after signing in. */
+export const ROLE_HOME: Record<Role, string> = {
+  reporter: "/reporter",
+  police: "/control",
+  hospital: "/hospital",
+  admin: "/admin",
+};
+
+// ---- Live backend ---------------------------------------------------------------------
+
+interface BackendUser {
+  id: number;
   name: string;
   email: string;
-  phone?: string;
-  /** For hospital users: the hospital they operate. */
-  hospitalId?: string;
-  hospitalName?: string;
+  role: "REPORTER" | "POLICE" | "HOSPITAL" | "ADMIN";
+  hospital_id?: number | null;
+  is_active?: boolean;
 }
+interface TokenResponse {
+  access_token: string;
+  user: BackendUser;
+}
+
+const toUser = (u: BackendUser): User => ({
+  id: String(u.id),
+  role: u.role.toLowerCase() as Role,
+  name: u.name,
+  email: u.email,
+  hospitalId: u.hospital_id != null ? String(u.hospital_id) : undefined,
+});
+
+const toSession = (t: TokenResponse): Session => ({ user: toUser(t.user), token: t.access_token });
+
+// ---- Mock accounts (SIMULATED) ---------------------------------------------------------
 
 interface StoredUser extends User {
   password: string;
 }
 
-// Separate stores for mock vs live data so the demo hospital matches that dataset.
-const USERS_KEY = `accivoice.mock.users.v2.${USE_MOCK ? "mock" : "live"}`;
-const SESSION_KEY = "accivoice.sessions.v2";
+const USERS_KEY = "accivoice.mock.users.v3";
+export const DEMO_PASSWORD = "demo1234";
 
-export const DEMO_PASSWORD = "demo123";
-
-/** Seeded staff accounts so each role can be demoed immediately. */
 const SEED: StoredUser[] = [
   { id: "u-police", role: "police", name: "Control Room Officer", email: "police@demo.in", password: DEMO_PASSWORD },
   {
@@ -41,20 +86,16 @@ const SEED: StoredUser[] = [
     name: "Emergency Desk",
     email: "hospital@demo.in",
     password: DEMO_PASSWORD,
-    // Must match a hospital name in the active facility data (mock list or backend list).
-    hospitalId: USE_MOCK ? "H001" : "HOSP-006",
-    hospitalName: USE_MOCK ? "City Hospital" : "Sunrise Hospital, Kakkanad",
+    hospitalId: "H001",
+    hospitalName: "City Hospital",
   },
   { id: "u-admin", role: "admin", name: "System Admin", email: "admin@demo.in", password: DEMO_PASSWORD },
 ];
 
-export const DEMO_ACCOUNTS: Record<Exclude<Role, "reporter">, string> = {
-  police: "police@demo.in",
-  hospital: "hospital@demo.in",
-  admin: "admin@demo.in",
-};
-
-const normEmail = (e: string) => e.trim().toLowerCase();
+/** Demo sign-ins shown on login pages — mock mode only (live accounts are seeded/managed). */
+export const DEMO_ACCOUNTS: Partial<Record<Role, string>> = USE_MOCK
+  ? { police: "police@demo.in", hospital: "hospital@demo.in", admin: "admin@demo.in" }
+  : {};
 
 function loadUsers(): StoredUser[] {
   try {
@@ -66,47 +107,86 @@ function loadUsers(): StoredUser[] {
   localStorage.setItem(USERS_KEY, JSON.stringify(SEED));
   return SEED;
 }
-
-function saveUsers(users: StoredUser[]) {
-  localStorage.setItem(USERS_KEY, JSON.stringify(users));
-}
-
+const saveUsers = (users: StoredUser[]) => localStorage.setItem(USERS_KEY, JSON.stringify(users));
 const strip = ({ password: _p, ...u }: StoredUser): User => u;
 const delay = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const normEmail = (e: string) => e.trim().toLowerCase();
+
+// ---- API used by the UI ----------------------------------------------------------------
+
+function checkRole(user: User, role?: Role) {
+  if (role && user.role !== role)
+    throw new Error(`This is a ${ROLE_LABEL[user.role]} account. Use the ${ROLE_LABEL[user.role]} sign-in instead.`);
+}
 
 export const authApi = {
-  async login(email: string, password: string, role: Role): Promise<User> {
+  /** Sign in. `role` restricts which account type this page accepts (omit on the shared /login). */
+  async login(email: string, password: string, role?: Role): Promise<Session> {
+    if (!USE_MOCK) {
+      const s = toSession(
+        await request<TokenResponse>("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email: normEmail(email), password }),
+        }),
+      );
+      checkRole(s.user, role);
+      return s;
+    }
     await delay(400);
     const u = loadUsers().find((x) => x.email === normEmail(email));
-    if (!u || u.password !== password) throw new Error("Email or password is incorrect.");
-    if (u.role !== role) throw new Error(`This account can't sign in here. It's a ${u.role} account.`);
-    return strip(u);
+    if (!u || u.password !== password) throw new Error("Invalid email or password");
+    checkRole(u, role);
+    return { user: strip(u) };
   },
 
-  async register(input: { name: string; email: string; password: string; phone?: string }): Promise<User> {
+  async register(input: { name: string; email: string; password: string }): Promise<Session> {
+    if (input.password.length < MIN_PASSWORD) throw new Error(`Password must be at least ${MIN_PASSWORD} characters.`);
+    if (!USE_MOCK)
+      return toSession(
+        await request<TokenResponse>("/api/auth/register", {
+          method: "POST",
+          body: JSON.stringify({ name: input.name.trim(), email: normEmail(input.email), password: input.password }),
+        }),
+      );
     await delay(400);
     const users = loadUsers();
     const email = normEmail(input.email);
-    if (users.some((u) => u.email === email)) throw new Error("An account with this email already exists. Log in instead.");
-    if (input.password.length < 6) throw new Error("Password must be at least 6 characters.");
+    if (users.some((u) => u.email === email)) throw new Error("An account with this email already exists");
     const user: StoredUser = {
       id: `u-${Date.now().toString(36)}`,
       role: "reporter",
       name: input.name.trim() || email.split("@")[0],
       email,
-      phone: input.phone?.trim() || undefined,
       password: input.password,
     };
     saveUsers([...users, user]);
-    return strip(user);
+    return { user: strip(user) };
   },
 
-  /** Admin: create a hospital operator account. */
+  /**
+   * Link a guest report to a reporter account using the emailed claim token.
+   * Signed-in reporters just link; otherwise name + password create the account.
+   */
+  async claim(input: { claimToken: string; name?: string; password?: string }): Promise<Session> {
+    if (USE_MOCK) throw new Error("Claim links only work with the live backend.");
+    return toSession(
+      await request<TokenResponse>("/api/auth/claim", {
+        method: "POST",
+        body: JSON.stringify({
+          claim_token: input.claimToken,
+          ...(input.name ? { name: input.name.trim() } : {}),
+          ...(input.password ? { password: input.password } : {}),
+        }),
+      }),
+    );
+  },
+
+  /** Admin (mock mode): create a staff account. Live admin uses the admin API. */
   async createStaff(input: Omit<StoredUser, "id">): Promise<User> {
     await delay(300);
     const users = loadUsers();
     const email = normEmail(input.email);
-    if (users.some((u) => u.email === email)) throw new Error("An account with this email already exists.");
+    if (users.some((u) => u.email === email)) throw new Error("An account with this email already exists");
     const user: StoredUser = { ...input, email, id: `u-${Date.now().toString(36)}` };
     saveUsers([...users, user]);
     return strip(user);
@@ -120,88 +200,55 @@ export const authApi = {
   },
 };
 
-// ---- Session context ----------------------------------------------------------------
-// One session per role, so a single browser can run the whole demo side by side
-// (witness, police, hospital, admin in different tabs) without signing each other out.
+// ---- React context --------------------------------------------------------------------
 
-type Sessions = Partial<Record<Role, User>>;
-
-interface AuthValue {
-  /** The signed-in user for the role passed to useAuth(role), if any. */
-  user: User | null;
-  ready: boolean;
-  login: (email: string, password: string, role: Role) => Promise<User>;
-  register: (input: { name: string; email: string; password: string; phone?: string }) => Promise<User>;
-  logout: () => void;
-}
-
-interface AuthState {
-  sessions: Sessions;
-  ready: boolean;
-  setSession: (role: Role, u: User | null) => void;
-}
-
-const AuthContext = createContext<AuthState | null>(null);
-
-function readSessions(): Sessions {
-  try {
-    return JSON.parse(localStorage.getItem(SESSION_KEY) ?? "{}");
-  } catch {
-    return {};
-  }
-}
+const AuthContext = createContext<{ sessions: Sessions; ready: boolean } | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessions, setSessions] = useState<Sessions>({});
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    setSessions(readSessions());
+    const sync = () => setSessions(readSessions());
+    sync();
     setReady(true);
-    // Keep tabs in sync (e.g. logging out in one tab).
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === SESSION_KEY) setSessions(readSessions());
+    const onStorage = (e: StorageEvent) => e.key === SESSION_KEY && sync();
+    window.addEventListener("storage", onStorage); // other tabs
+    window.addEventListener(SESSIONS_CHANGED, sync); // this tab (incl. 401 sign-outs)
+    return () => {
+      window.removeEventListener("storage", onStorage);
+      window.removeEventListener(SESSIONS_CHANGED, sync);
     };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
   }, []);
 
-  const setSession = useCallback((role: Role, u: User | null) => {
-    const next = { ...readSessions() };
-    if (u) next[role] = u;
-    else delete next[role];
-    localStorage.setItem(SESSION_KEY, JSON.stringify(next));
-    setSessions(next);
-  }, []);
-
-  return <AuthContext.Provider value={{ sessions, ready, setSession }}>{children}</AuthContext.Provider>;
+  return <AuthContext.Provider value={{ sessions, ready }}>{children}</AuthContext.Provider>;
 }
 
-/** Session for one role (e.g. useAuth("hospital")). */
-export function useAuth(role: Role): AuthValue {
+/** Session for one role, e.g. useAuth("hospital"). */
+export function useAuth(role: Role) {
   const ctx = useContext(AuthContext);
   if (!ctx) throw new Error("useAuth must be used inside <AuthProvider>");
-  const { sessions, ready, setSession } = ctx;
+  const { sessions, ready } = ctx;
 
-  const login = useCallback(
-    async (email: string, password: string, r: Role) => {
-      const u = await authApi.login(email, password, r);
-      setSession(r, u);
-      return u;
-    },
-    [setSession],
-  );
-  const register = useCallback(
-    async (input: { name: string; email: string; password: string; phone?: string }) => {
-      const u = await authApi.register(input);
-      setSession("reporter", u);
-      return u;
-    },
-    [setSession],
-  );
-  const logout = useCallback(() => setSession(role, null), [role, setSession]);
+  /** Signs in and stores the session under the account's actual role. */
+  const login = useCallback(async (email: string, password: string, only?: Role) => {
+    const s = await authApi.login(email, password, only);
+    writeSession(s.user.role, s);
+    return s.user;
+  }, []);
+  const register = useCallback(async (input: { name: string; email: string; password: string }) => {
+    const s = await authApi.register(input);
+    writeSession("reporter", s);
+    return s.user;
+  }, []);
+  const claim = useCallback(async (input: { claimToken: string; name?: string; password?: string }) => {
+    const s = await authApi.claim(input);
+    writeSession("reporter", s);
+    return s.user;
+  }, []);
+  const logout = useCallback(() => writeSession(role, null), [role]);
 
-  return { user: sessions[role] ?? null, ready, login, register, logout };
+  return { user: sessions[role]?.user ?? null, ready, login, register, claim, logout };
 }
 
 export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v.trim());
