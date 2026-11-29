@@ -124,6 +124,23 @@ def init_db(target_engine: Engine = engine) -> None:
     from app.models import GuestTrackingCredential, Hospital, Incident, IncidentClaim, Reporter, User, incident  # noqa: F401
 
     Base.metadata.create_all(bind=target_engine)
+    user_columns = {column["name"]: column for column in inspect(target_engine).get_columns("users")}
+    if "auth_user_id" not in user_columns or user_columns.get("password_hash", {}).get("nullable") is False:
+        from alembic.migration import MigrationContext
+        from alembic.operations import Operations
+        from sqlalchemy import Column, String
+
+        with target_engine.begin() as connection:
+            operations = Operations(MigrationContext.configure(connection))
+            with operations.batch_alter_table("users") as batch:
+                if "auth_user_id" not in user_columns:
+                    batch.add_column(Column("auth_user_id", String(36), nullable=True))
+                if user_columns.get("password_hash", {}).get("nullable") is False:
+                    batch.alter_column("password_hash", existing_type=String(512), nullable=True)
+        with target_engine.begin() as connection:
+            connection.exec_driver_sql(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_auth_user_id ON users (auth_user_id)"
+            )
     # Additive compatibility updates for existing SQLite/PostgreSQL prototypes.
     for table_name, column_name, column_ddl in (
         ("users", "hospital_id", "INTEGER REFERENCES hospitals(id)"),

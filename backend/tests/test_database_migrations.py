@@ -10,8 +10,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.schema import CreateTable
 
-os.environ.setdefault("JWT_SECRET_KEY", "test-only-jwt-secret-do-not-deploy-123456789")
-
 from app.database import Base, build_engine
 from app.models.hospital import Hospital
 from app.models.incident import Incident, IncidentEvent
@@ -27,6 +25,46 @@ def test_utc_now_returns_timezone_aware_utc():
     assert value.tzinfo is not None
     assert value.utcoffset().total_seconds() == 0
     assert value.tzinfo == timezone.utc
+
+
+def test_user_schema_supports_supabase_identity_without_local_password():
+    users_sql = str(CreateTable(User.__table__).compile(dialect=postgresql.dialect()))
+    assert "auth_user_id" in users_sql
+    assert "password_hash VARCHAR(512)" in users_sql
+    assert any(index.unique and [column.name for column in index.columns] == ["auth_user_id"] for index in User.__table__.indexes)
+
+
+def test_supabase_auth_migration_adds_identity_and_preserves_legacy_data(tmp_path):
+    from alembic import command
+    from alembic.config import Config
+
+    database = tmp_path / "auth-migration.db"
+    url = f"sqlite:///{database.as_posix()}"
+    migration_dir = Path(__file__).parents[1] / "migrations"
+    migration_config = Config(str(migration_dir.parent / "alembic.ini"))
+    migration_config.set_main_option("script_location", str(migration_dir))
+    migration_config.set_main_option("sqlalchemy.url", url)
+    migration_config.attributes["database_url"] = url
+    command.upgrade(migration_config, "0001_initial")
+    with create_engine(url).begin() as connection:
+        connection.exec_driver_sql(
+            "INSERT INTO hospitals (id,name,address,active,created_at,updated_at) "
+            "VALUES (1,'Test Hospital','Kochi',1,CURRENT_TIMESTAMP,CURRENT_TIMESTAMP)"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO users (id,name,email,password_hash,role,hospital_id,is_active,created_at) "
+            "VALUES (1,'Old User','old@example.com','legacy-hash','REPORTER',NULL,1,CURRENT_TIMESTAMP)"
+        )
+    command.upgrade(migration_config, "head")
+    migrated = create_engine(url)
+    columns = {column["name"]: column for column in inspect(migrated).get_columns("users")}
+    assert columns["auth_user_id"]["nullable"] is True
+    assert columns["password_hash"]["nullable"] is True
+    with migrated.connect() as connection:
+        assert connection.exec_driver_sql("SELECT password_hash FROM users WHERE id=1").scalar() == "legacy-hash"
+    command.downgrade(migration_config, "0001_initial")
+    command.upgrade(migration_config, "head")
+    migrated.dispose()
 
 
 def test_all_orm_tables_compile_for_postgresql():
@@ -220,4 +258,7 @@ def test_postgresql_migration_and_schema_constraints():
         "incident_claims", "guest_tracking_credentials", "alembic_version",
     }
     assert inspect(engine).get_check_constraints("users")
+    user_columns = {column["name"] for column in inspect(engine).get_columns("users")}
+    assert "auth_user_id" in user_columns
+    assert "password_hash" in user_columns
     engine.dispose()
