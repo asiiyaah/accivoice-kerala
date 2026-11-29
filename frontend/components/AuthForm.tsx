@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { DEMO_PASSWORD, MIN_PASSWORD, USE_MOCK_AUTH, isEmail, type Role, type User, useAuth } from "@/lib/auth";
 
@@ -113,6 +114,14 @@ export default function AuthForm({
             className={input}
           />
           {mode === "register" && <p className={`mt-1 text-xs ${dark ? "text-white/40" : "text-ink-3"}`}>At least {MIN_PASSWORD} characters.</p>}
+          {mode === "login" && (
+            <Link
+              href={`/forgot-password${email ? `?email=${encodeURIComponent(email)}` : ""}`}
+              className={`mt-1.5 inline-block text-xs font-semibold underline-offset-2 hover:underline ${dark ? "text-white/55" : "text-ink-2"}`}
+            >
+              Forgot password?
+            </Link>
+          )}
         </div>
 
         {error && (

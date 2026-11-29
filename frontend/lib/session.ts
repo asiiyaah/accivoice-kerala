@@ -17,6 +17,8 @@ export interface User {
   isActive?: boolean;
   /** Admins: the district they manage (district admin). Absent = state admin (all districts). */
   district?: string;
+  /** Staff still on an admin-issued temporary password: must choose their own first. */
+  mustChangePassword?: boolean;
 }
 
 export interface Session {
