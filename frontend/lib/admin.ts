@@ -44,9 +44,9 @@ export interface PoliceUser {
 }
 
 /**
- * Live mode: the backend doesn't have police-account endpoints yet. Raised when the
- * route is missing so the UI can say so plainly instead of showing a raw error.
- * Proposed API: GET/POST /api/admin/police-users, PATCH /api/admin/police-users/{id}.
+ * Live mode: raised when the server is older than the police-account endpoints
+ * (GET/POST /api/admin/police-users, PATCH /api/admin/police-users/{id}), so the UI
+ * can say so plainly instead of showing a raw error.
  */
 export class PoliceAdminUnavailableError extends Error {
   constructor() {
