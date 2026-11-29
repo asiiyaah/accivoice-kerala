@@ -10,7 +10,8 @@ from app.services.text_normalizer import normalize_for_extraction
 CORRECTION_MARKER = re.compile(r"\bCorrection\s+from\s+witness\s*:", re.IGNORECASE)
 
 VEHICLE_PATTERNS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("bike", (r"\bmotorcycle\b", r"\bmotorbike\b", r"\bbike\b", "ബൈക്ക്", "മോട്ടോർസൈക്കിൾ")),
+    # Malayalam nouns take attached case/conjunction suffixes (e.g. ബൈക്കും).
+    ("bike", (r"\bmotorcycle\b", r"\bmotorbike\b", r"\bbike\b", "ബൈക്ക", "മോട്ടോർസൈക്കിൾ")),
     ("scooter", (r"\bscooter\b", "സ്കൂട്ടർ")),
     ("car", (r"\bcar\b", r"\bcars\b", "കാർ", "കാറ്", "കാറും")),
     ("bus", (r"\bbus\b", r"\bbuses\b", "ബസ്")),
@@ -48,6 +49,11 @@ INJURY_POSITIVE = (
     "മുറിവേറ്റ",
     "രക്തസ്രാവം",
     "രക്തം വരുന്നു",
+    "പരിക്കു",
+    "പരിക്കുകളോടെ",
+    # A person's condition being described as serious after an accident indicates injury.
+    "ഗുരുതരമാണ്",
+    "ഗുരുതരാവസ്ഥ",
     r"\bparikk(?:ettu|undu|ett)\b",
     r"\b(?:injury|injuries)\s+undu\b",
 )
@@ -134,6 +140,15 @@ def _extract_location(text: str) -> str | None:
         place = _clean_place(match.group("place"))
         landmark = "Signal" if re.search(r"signal", match.group(0), re.IGNORECASE) else "Junction"
         return f"{place} {landmark}" if place else None
+
+    # Malayalam: കാഞ്ഞാട് ജംഗ്ഷന്റെ അടുത്ത് -> കാഞ്ഞാട് ജംഗ്ഷൻ.
+    match = re.search(
+        r"(?P<place>[\u0D00-\u0D7F]+)\s+ജംഗ്ഷന്റെ\s+അടുത്ത്\b",
+        text,
+    )
+    if match:
+        place = _clean_place(match.group("place"))
+        return f"{place} ജംഗ്ഷൻ" if place else None
 
     # Malayalam: കാക്കനാട് ജംഗ്ഷനടുത്ത് / എറണാകുളത്തിന് സമീപം.
     match = re.search(r"(?P<place>[\u0D00-\u0D7F][\u0D00-\u0D7F\s]{0,60}?)\s*(?P<near>ജംഗ്ഷനടുത്ത്|ജംഗ്ഷനിൽ|ജംഗ്ഷനില്|ജംഗ്ഷന് സമീപം|സിഗ്നലിൽ|സിഗ്നലില്|അടുത്ത്|സമീപം)", text)
