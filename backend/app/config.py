@@ -10,9 +10,9 @@ class Settings(BaseSettings):
     app_name: str = "AcciVoice Kerala API"
     database_url: str = "sqlite:///./accivoice.db"
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173"
-    jwt_secret_key: str = Field(min_length=32)
-    jwt_algorithm: str = "HS256"
-    jwt_access_token_expire_minutes: int = Field(default=60, gt=0)
+    supabase_url: str | None = None
+    supabase_jwt_secret: str | None = None
+    supabase_service_role_key: str | None = None
     demo_police_name: str = "Demo Police Officer"
     demo_police_email: str = "police@accivoice.demo"
     demo_police_password: str | None = None

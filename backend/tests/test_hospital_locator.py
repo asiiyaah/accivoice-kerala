@@ -1,7 +1,3 @@
-import os
-
-os.environ.setdefault("JWT_SECRET_KEY", "test-only-jwt-secret-do-not-deploy-123456789")
-
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session

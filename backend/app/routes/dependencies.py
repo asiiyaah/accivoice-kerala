@@ -1,20 +1,19 @@
-import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt.exceptions import InvalidTokenError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
-from app.services.auth import settings
+from app.services.auth import validate_supabase_access_token
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
-def get_current_user(
+def get_supabase_identity(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
-    db: Session = Depends(get_db),
-) -> User:
+) -> dict:
     unauthorized = HTTPException(
         status_code=401,
         detail="Invalid or missing authentication credentials",
@@ -22,7 +21,24 @@ def get_current_user(
     )
     if credentials is None or credentials.scheme.lower() != "bearer":
         raise unauthorized
-    return _get_user_from_token(credentials.credentials, db, unauthorized)
+    try:
+        return validate_supabase_access_token(credentials.credentials)
+    except InvalidTokenError:
+        raise unauthorized
+
+
+def get_current_user(
+    claims: dict = Depends(get_supabase_identity),
+    db: Session = Depends(get_db),
+) -> User:
+    user = db.scalar(select(User).where(User.auth_user_id == claims["sub"]))
+    if user is None:
+        raise HTTPException(status_code=404, detail="Application profile has not been created for this identity")
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="This account is inactive")
+    if user.role == "HOSPITAL" and (user.hospital is None or not user.hospital.active):
+        raise HTTPException(status_code=403, detail="This account is inactive")
+    return user
 
 
 def get_optional_user(
@@ -33,27 +49,15 @@ def get_optional_user(
         return None
     if credentials.scheme.lower() != "bearer":
         raise HTTPException(status_code=401, detail="Invalid authentication scheme", headers={"WWW-Authenticate": "Bearer"})
-    unauthorized = HTTPException(
-        status_code=401,
-        detail="Invalid authentication credentials",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    return _get_user_from_token(credentials.credentials, db, unauthorized)
-
-
-def _get_user_from_token(token: str, db: Session, unauthorized: HTTPException) -> User:
     try:
-        payload = jwt.decode(
-            token,
-            settings.jwt_secret_key,
-            algorithms=[settings.jwt_algorithm],
-        )
-        user_id = int(payload["sub"])
-    except (InvalidTokenError, KeyError, TypeError, ValueError):
-        raise unauthorized
-    user = db.get(User, user_id)
+        claims = validate_supabase_access_token(credentials.credentials)
+    except InvalidTokenError:
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
+    user = db.scalar(select(User).where(User.auth_user_id == claims["sub"]))
     if user is None:
-        raise unauthorized
+        raise HTTPException(status_code=401, detail="Invalid authentication credentials", headers={"WWW-Authenticate": "Bearer"})
+    if not user.is_active or (user.role == "HOSPITAL" and (user.hospital is None or not user.hospital.active)):
+        raise HTTPException(status_code=403, detail="This account is inactive")
     return user
 
 
