@@ -443,7 +443,6 @@ backend/
 │       ├── __init__.py
 │       ├── ai_extraction.py
 │       ├── location_service.py
-│       ├── ambulance_service.py
 │       └── hospital_service.py
 │
 ├── data/
@@ -670,7 +669,7 @@ Real ambulance APIs and hospital APIs are **not part of the hackathon implementa
 Create `.env`:
 
 ```env
-DATABASE_URL=sqlite:///./accivoice.db
+DATABASE_URL=postgresql+psycopg://USER:PASSWORD@HOST:5432/postgres?sslmode=require
 
 OPENAI_API_KEY=
 OPENAI_MODEL=

@@ -10,8 +10,8 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # A database created by app.database.init_db (local SQLite) may already have these
-    # changes; only apply what is missing so the migration is safe to run on it.
+    # Only apply what is missing, so a database that already has some of these
+    # changes (e.g. an older prototype schema) can still be upgraded safely.
     inspector = sa.inspect(op.get_bind())
     columns = {column["name"]: column for column in inspector.get_columns("users")}
     needs_column = "auth_user_id" not in columns

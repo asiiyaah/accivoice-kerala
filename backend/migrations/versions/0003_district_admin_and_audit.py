@@ -10,7 +10,7 @@ depends_on = None
 
 
 def upgrade() -> None:
-    # Safe on databases created by app.database.init_db: skip what already exists.
+    # Skip what already exists, so a partially upgraded database can be upgraded safely.
     inspector = sa.inspect(op.get_bind())
     for table in ("hospitals", "users", "incidents"):
         if "district" not in {column["name"] for column in inspector.get_columns(table)}:

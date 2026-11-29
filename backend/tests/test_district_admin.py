@@ -22,7 +22,7 @@ def make_district_admin(client, district="EKM", email="ekm.admin@example.com"):
         "name": f"{district} Admin", "email": email, "password": "district-admin-pass-1", "district": district,
     })
     assert response.status_code == 201, response.text
-    headers = {"Authorization": f"Bearer {client.make_token(f'test-hospital:{email}', email)}"}
+    headers = {"Authorization": f"Bearer {client.make_token(client.hospital_auth_user_id(email), email)}"}
     return response.json(), headers
 
 
@@ -167,7 +167,7 @@ def test_audit_log_records_changes_and_is_district_scoped(client, monkeypatch):
     assert deactivated["changes"] == {"active": {"from": True, "to": False}}
     reset = next(e for e in log if e["action"] == "district_admin.password_reset")
     assert reset["changes"] == {"password": "changed"}  # never the password itself
-    assert identity_updates == [(f"test-hospital:{da['email']}", {"password": "new-district-pass-99"})]
+    assert identity_updates == [(client.hospital_auth_user_id(da['email']), {"password": "new-district-pass-99"})]
     assert "new-district-pass-99" not in str(log)
 
     # The district admin sees only Ernakulam's history (not Kozhikode's hospital creation).

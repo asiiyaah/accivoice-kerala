@@ -8,7 +8,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     app_name: str = "AcciVoice Kerala API"
-    database_url: str = "sqlite:///./accivoice.db"
+    database_url: str = Field(min_length=1)
     cors_origins: str = "http://localhost:3000,http://127.0.0.1:3000,http://localhost:5173,http://127.0.0.1:5173"
     supabase_url: str | None = None
     supabase_jwt_secret: str | None = None

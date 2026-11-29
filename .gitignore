@@ -11,3 +11,4 @@ venv/
 next-env.d.ts
 *.tsbuildinfo
 .env.local
+.pytest_cache/

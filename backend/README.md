@@ -28,7 +28,9 @@ If PowerShell blocks activation, use `Set-ExecutionPolicy -Scope Process Bypass`
 
 ## Configuration and run
 
-SQLite is the local development default (`sqlite:///./accivoice.db`). Production uses Supabase PostgreSQL. `DATABASE_URL` controls the database connection, and the same SQLAlchemy models serve both databases. Copy `.env.example` to `.env` for local development. In deployment, set `DATABASE_URL` to the PostgreSQL URL copied from the Supabase dashboard's **Connect** dialog; do not construct or commit the URL. The current backend connection uses Supabase's shared **Session pooler** on port `5432`, appropriate for a persistent backend that needs IPv4; use a direct connection when the runtime has IPv6. Supabase connections require SSL: the engine adds `sslmode=require` when the supplied Supabase URL omits an SSL mode and preserves stronger `verify-ca`/`verify-full` settings. The app uses FastAPI → SQLAlchemy → PostgreSQL, not the Supabase Data API.
+The backend uses Supabase PostgreSQL for local development and production. `DATABASE_URL` is required and controls the SQLAlchemy database connection; copy `.env.example` to `.env` and set it to the PostgreSQL connection URL shown in the Supabase dashboard's **Connect** dialog. Do not construct or commit that credential. The backend uses the same SQLAlchemy models against PostgreSQL and manages schema changes with Alembic. The current backend connection uses Supabase's shared **Session pooler** on port `5432`, appropriate for a persistent backend that needs IPv4; use a direct connection when the runtime has IPv6. Supabase connections require SSL: the engine adds `sslmode=require` when the supplied Supabase URL omits an SSL mode and preserves stronger `verify-ca`/`verify-full` settings. The app uses FastAPI → SQLAlchemy → PostgreSQL, not the Supabase Data API.
+
+Keep the Supabase settings distinct: `DATABASE_URL` is the PostgreSQL database connection; `SUPABASE_URL` and the frontend's `NEXT_PUBLIC_SUPABASE_ANON_KEY` are for Supabase Auth; `SUPABASE_SERVICE_ROLE_KEY` is a backend-only secret used for controlled staff provisioning. Never expose or document real credentials.
 
 Schema changes are versioned with Alembic. A fresh database must be migrated before the API is started. From the `backend` directory, run migrations locally with:
 
@@ -37,9 +39,9 @@ Schema changes are versioned with Alembic. A fresh database must be migrated bef
 alembic upgrade head
 ```
 
-Run the same `alembic upgrade head` command as a one-off deployment/release step before deploying the new application version. Application startup does not run PostgreSQL migrations. It checks that the current Alembic revision is installed and fails with an instruction if it is not. Local SQLite startup retains its compatibility initialization for development and tests. The initial revision preserves a complete existing seven-table schema and adds the SQLite incident-ID counter. For a partial SQLite prototype, it replaces the partial schema only when every existing AcciVoice table is empty; if rows exist, migration stops and requires manual reconciliation. Back up existing databases before migration.
+Run the same `alembic upgrade head` command as a one-off deployment/release step before deploying the new application version. Application startup does not run migrations; it checks that the current Alembic revision is installed and fails with an instruction if it is not. Keep migration history intact and back up databases before applying schema changes.
 
-After a new SQLite database is migrated, start the backend from the `backend` directory:
+After the configured Supabase PostgreSQL database is migrated, start the backend from the `backend` directory:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
@@ -329,7 +331,7 @@ Police and traffic updates use `status`. The combined and voice updates accept p
 
 ## Database and development
 
-The initial Alembic revision creates the seven current ORM tables (`users`, `reporters`, `incidents`, `incident_events`, `hospitals`, `incident_claims`, and `guest_tracking_credentials`), their indexes, keys, check constraint, and foreign-key cascades. Status fields remain strings and vehicle data remains JSON. PostgreSQL allocates incident numbers from a sequence; SQLite uses a small technical counter table. Timestamp values are generated as timezone-aware UTC. SQLite itself does not preserve timezone metadata, so existing SQLite values are treated as UTC when read by application logic. The revision is intended to create the schema in a fresh Supabase database; it does not import production or local application records. Response workflows remain simulated and are not connected to emergency dispatch systems.
+The initial Alembic revision creates the seven current ORM tables (`users`, `reporters`, `incidents`, `incident_events`, `hospitals`, `incident_claims`, and `guest_tracking_credentials`), their indexes, keys, check constraint, foreign-key cascades, and the PostgreSQL `incident_id_seq` sequence. Status fields remain strings and vehicle data remains JSON. Timestamp values are generated as timezone-aware UTC. Migrations create the schema in a fresh Supabase database; they do not import existing local application records. Response workflows remain simulated and are not connected to emergency dispatch systems.
 
 Run the test suite from `backend`:
 
@@ -337,4 +339,4 @@ Run the test suite from `backend`:
 pytest
 ```
 
-The tests exercise health, incident CRUD and filters, authorization across all roles, hospital assignment and isolation, hospital and ambulance transitions, admin hospital management, reporter privacy, database compatibility, analysis, and existing response workflows.
+The database-backed test suite requires `TEST_POSTGRESQL_URL` to point to a dedicated disposable PostgreSQL database that is separate from `DATABASE_URL`. Each database test creates and drops its own temporary schema. Do not point it at production. The tests exercise health, incident CRUD and filters, authorization across all roles, hospital assignment and isolation, hospital and ambulance transitions, admin hospital management, reporter privacy, PostgreSQL schema/migrations/constraints, analysis, and existing response workflows.

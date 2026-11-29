@@ -25,7 +25,7 @@ def test_state_admin_creates_lists_and_updates_police(client, monkeypatch):
     assert body["role"] == "POLICE" and body["email"] == "anil.officer@example.com" and body["is_active"] is True
 
     # New officer can sign in and reach the control room list.
-    headers = {"Authorization": f"Bearer {client.make_token(f'test-hospital:{body['email']}', body['email'])}"}
+    headers = {"Authorization": f"Bearer {client.make_token(client.hospital_auth_user_id(body['email']), body['email'])}"}
     assert client.get("/api/incidents", headers=headers).status_code == 200
 
     listed = admin(client, "GET", "/api/admin/police-users").json()

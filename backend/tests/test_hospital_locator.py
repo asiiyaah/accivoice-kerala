@@ -1,19 +1,14 @@
 import pytest
-from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from app.database import Base
 from app.models.hospital import Hospital
 from app.services.hospital_service import distance_km, find_nearest_hospital, find_nearby_hospitals
 
 
 @pytest.fixture
-def hospital_db():
-    engine = create_engine("sqlite://")
-    Base.metadata.create_all(engine)
-    with Session(engine) as db:
+def hospital_db(postgres_engine):
+    with Session(postgres_engine) as db:
         yield db
-    engine.dispose()
 
 
 def add_hospital(db, name, latitude, longitude, active=True):
