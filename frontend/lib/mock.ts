@@ -18,6 +18,7 @@ const PLACES = [
   "Kalamassery",
   "Edappally",
   "Vyttila",
+  "Thevara",
   "Aluva",
   "Palarivattom",
   "Kaloor",
@@ -35,8 +36,8 @@ const VEHICLES: Record<string, string[]> = {
   pedestrian: ["pedestrian", "walking", "nadannu", "കാൽനട"],
 };
 
-const INJURY = ["injur", "hurt", "bleed", "blood", "chora", "parikk", "പരിക്ക", "ചോര"];
-const NO_INJURY = ["no injur", "not injured", "nobody injured", "no one injured", "parikk illa", "പരിക്കില്ല"];
+const INJURY = ["injur", "hurt", "bleed", "blood", "chora", "parikk", "പരിക്ക", "ചോര", "മുറിവ്", "രക്തസ്രാവം", "രക്തം വരുന്നു"];
+const NO_INJURY = ["no injur", "not injured", "nobody injured", "no one injured", "parikk illa", "പരിക്കില്ല", "പരിക്കുകളില്ല", "ആർക്കും പരിക്കില്ല", "മുറിവില്ല", "രക്തസ്രാവമില്ല"];
 const CRITICAL = ["unconscious", "not breathing", "bodham illa", "bodhamilla", "ബോധമില്ല", "critical", "serious", "trapped", "kudungi"];
 const BLOCKED = ["block", "traffic jam", "road closed", "ബ്ലോക്ക്"];
 const NOT_BLOCKED = ["not block", "no block", "road clear", "block illa", "ബ്ലോക്കില്ല"];
@@ -54,6 +55,15 @@ function findPlaces(text: string): { place: string; negated: boolean }[] {
     const after = lower.slice(idx + key.length, idx + key.length + 12);
     const negated = /not\s*$/.test(before) || /^\S*\s+alla/.test(after);
     found.push({ place, negated, idx });
+  }
+  const malayalamPlaces: [string, string][] = [
+    ["കാക്കനാട്", "Kakkanad Junction"], ["ഇടപ്പള്ളി", "Edappally"], ["വൈറ്റില", "Vyttila"],
+    ["തേവര", "Thevara"], ["ആലുവ", "Aluva"], ["കളമശ്ശേരി", "Kalamassery"],
+    ["പാലാരിവട്ടം", "Palarivattom"], ["കലൂർ", "Kaloor"],
+  ];
+  for (const [alias, place] of malayalamPlaces) {
+    const idx = lower.indexOf(alias);
+    if (idx !== -1) found.push({ place, negated: false, idx });
   }
   return found.sort((a, b) => a.idx - b.idx);
 }

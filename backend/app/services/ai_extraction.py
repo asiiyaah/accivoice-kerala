@@ -28,7 +28,12 @@ INJURY_NEGATIVE = (
     "പരിക്കില്ല",
     "പരിക്കേറ്റിട്ടില്ല",
     "ആർക്കും പരിക്കേറ്റിട്ടില്ല",
+    "ആർക്കും പരിക്കില്ല",
+    "പരിക്കുകളില്ല",
+    "മുറിവില്ല",
+    "രക്തസ്രാവമില്ല",
     r"\b(?:injury|parikk|parikku)\s+illa\b",
+    r"\b(?:injury|injuries|parikk|parikku)\s+onnum\s+illa\b",
 )
 INJURY_POSITIVE = (
     r"\binjur(?:y|ed|ies)\b",
@@ -37,8 +42,14 @@ INJURY_POSITIVE = (
     r"\bbleeding\b",
     "പരിക്കേറ്റ",
     "പരിക്ക്",
+    "പരിക്കുണ്ട്",
+    "പരിക്കുകൾ",
+    "മുറിവ്",
+    "മുറിവേറ്റ",
     "രക്തസ്രാവം",
+    "രക്തം വരുന്നു",
     r"\bparikk(?:ettu|undu|ett)\b",
+    r"\b(?:injury|injuries)\s+undu\b",
 )
 ROAD_NEGATIVE = (
     r"\b(?:road|traffic)\s+(?:is\s+)?not\s+blocked\b",
@@ -68,6 +79,10 @@ CRITICAL_PATTERNS = (
     "ശ്വാസമില്ല",
     "കുടുങ്ങി",
     "കനത്ത രക്തസ്രാവം",
+    "കഠിനമായ രക്തസ്രാവം",
+    "ശ്വാസം എടുക്കുന്നില്ല",
+    "ബോധരഹിതനായി",
+    "ബോധരഹിതയായി",
     r"\bbodhamilla\b",
     r"\bshwasam\s+illa\b",
     r"\bkudungi\b",
@@ -86,14 +101,42 @@ def _clean_place(value: str) -> str:
 
 
 def _extract_location(text: str) -> str | None:
+    # Common Kochi place names and their Malayalam spellings/transliterations.
+    known_places = (
+        ("Kakkanad", ("കാക്കനാട്",)),
+        ("Edappally", ("ഇടപ്പള്ളി",)),
+        ("Vyttila", ("വൈറ്റില", "വൈറ്റിലയിൽ")),
+        ("Thevara", ("തേവര",)),
+        ("Aluva", ("ആലുവ",)),
+        ("Kalamassery", ("കളമശ്ശേരി", "കളമശ്ശേരിയിൽ")),
+        ("Palarivattom", ("പാലാരിവട്ടം",)),
+        ("Kaloor", ("കലൂർ",)),
+    )
+    for canonical, malayalam_aliases in known_places:
+        english_pattern = rf"(?<![A-Za-z]){re.escape(canonical)}(?:\s+(?P<landmark>junction|signal))?(?:[- ]?(?:il|ile|inte|inu|ilaanu|anu))?(?![A-Za-z])"
+        match = re.search(english_pattern, text, re.IGNORECASE)
+        if match:
+            landmark = match.group("landmark")
+            return f"{canonical} {landmark.title()}" if landmark else canonical
+        for alias in malayalam_aliases:
+            match = re.search(
+                rf"{re.escape(alias)}\s*(?P<near>ജംഗ്ഷനടുത്ത്|ജംഗ്ഷനിൽ|ജംഗ്ഷനില്|ജംഗ്ഷൻ|സിഗ്നലിൽ|സിഗ്നലില്|സിഗ്നൽ)?",
+                text,
+            )
+            if match:
+                landmark = match.group("near")
+                suffix = " ജംഗ്ഷൻ" if landmark and "ജംഗ്ഷൻ" in landmark else " സിഗ്നൽ" if landmark and "സിഗ്നൽ" in landmark else ""
+                return f"{alias}{suffix}"
+
     # Manglish: Kakkanad junctioninte aduthu -> Kakkanad Junction.
-    match = re.search(r"(?P<place>[A-Za-z][A-Za-z0-9' -]{0,60}?)\s+junctioninte\s+aduthu\b", text, re.IGNORECASE)
+    match = re.search(r"(?P<place>[A-Za-z][A-Za-z0-9' -]{0,60}?)\s+(?:junction|signal)(?:il|inte)?\s*(?:aduthu)?\b", text, re.IGNORECASE)
     if match:
         place = _clean_place(match.group("place"))
-        return f"{place} Junction" if place else None
+        landmark = "Signal" if re.search(r"signal", match.group(0), re.IGNORECASE) else "Junction"
+        return f"{place} {landmark}" if place else None
 
     # Malayalam: കാക്കനാട് ജംഗ്ഷനടുത്ത് / എറണാകുളത്തിന് സമീപം.
-    match = re.search(r"(?P<place>[\u0D00-\u0D7F][\u0D00-\u0D7F\s]{0,60}?)\s*(?P<near>ജംഗ്ഷനടുത്ത്|ജംഗ്ഷന് സമീപം|അടുത്ത്|സമീപം)", text)
+    match = re.search(r"(?P<place>[\u0D00-\u0D7F][\u0D00-\u0D7F\s]{0,60}?)\s*(?P<near>ജംഗ്ഷനടുത്ത്|ജംഗ്ഷനിൽ|ജംഗ്ഷനില്|ജംഗ്ഷന് സമീപം|സിഗ്നലിൽ|സിഗ്നലില്|അടുത്ത്|സമീപം)", text)
     if match:
         place = _clean_place(match.group("place"))
         suffix = " ജംഗ്ഷൻ" if "ജംഗ്ഷനടുത്ത്" in match.group("near") or "ജംഗ്ഷന് സമീപം" in match.group("near") else ""

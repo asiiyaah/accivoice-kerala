@@ -6,6 +6,7 @@ export const PLACES: Record<string, [number, number]> = {
   Kalamassery: [10.0511, 76.3215],
   Edappally: [10.0261, 76.3086],
   Vyttila: [9.9682, 76.3182],
+  Thevara: [9.9365, 76.2928],
   Aluva: [10.1076, 76.3516],
   Palarivattom: [10.0029, 76.3086],
   Kaloor: [9.9971, 76.2914],
@@ -39,11 +40,18 @@ export const FACILITIES: Facility[] = [
 export function coordsFor(location: string | null | undefined): [number, number] | null {
   if (!location) return null;
   const text = location.toLowerCase();
+  const malayalamAliases: Record<string, string> = {
+    "കാക്കനാട്": "Kakkanad Junction", "ഇടപ്പള്ളി": "Edappally", "വൈറ്റില": "Vyttila",
+    "തേവര": "Thevara", "ആലുവ": "Aluva", "കളമശ്ശേരി": "Kalamassery",
+    "പാലാരിവട്ടം": "Palarivattom", "കലൂർ": "Kaloor",
+  };
+  const alias = Object.entries(malayalamAliases).find(([name]) => text.includes(name));
+  if (alias) return PLACES[alias[1]];
   const exact = Object.keys(PLACES).find((p) => p.toLowerCase() === text);
   if (exact) return PLACES[exact];
   const partial = Object.keys(PLACES).find((p) => {
-    const main = p.toLowerCase().replace(/\s+junction$/, "");
-    return new RegExp(`\\b${main}\\b`).test(text);
+    const main = p.toLowerCase().replace(/\s+(?:junction|signal)$/, "");
+    return new RegExp(`\\b${main}(?:\\s+(?:junction|signal))?(?:[- ]?(?:il|ile|inte|inu|ilaanu|anu))?\\b`).test(text);
   });
   return partial ? PLACES[partial] : null;
 }
