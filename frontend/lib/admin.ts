@@ -5,8 +5,8 @@
  */
 import { authApi } from "./auth";
 import { USE_MOCK } from "./config";
-import { districtFor } from "./districts";
-import { FACILITIES } from "./geo";
+import { districtFor, districtName } from "./districts";
+import { FACILITIES, HOSPITAL_DETAILS } from "./geo";
 import { request } from "./http";
 import { readSessions } from "./session";
 
@@ -73,7 +73,7 @@ export const STAFF_MIN_PASSWORD = 12;
 
 // ---- Mock store ---------------------------------------------------------------------
 
-const HOSPITALS_KEY = "accivoice.mock.hospitals.v2";
+export const HOSPITALS_KEY = "accivoice.mock.hospitals.v4";
 
 function loadHospitals(): Hospital[] {
   try {
@@ -83,19 +83,39 @@ function loadHospitals(): Hospital[] {
     /* reseed */
   }
   const now = new Date().toISOString();
-  const seeded: Hospital[] = FACILITIES.filter((f) => f.type === "hospital").map((f, i) => ({
-    id: i + 1,
-    name: f.name,
-    phone: null,
-    email: null,
-    address: "Kochi",
-    latitude: f.latitude,
-    longitude: f.longitude,
-    active: true,
-    district: districtFor(f.latitude, f.longitude),
-    created_at: now,
-    updated_at: now,
-  }));
+  const activeList: Hospital[] = FACILITIES.filter((f) => f.type === "hospital").map((f, i) => {
+    const district = districtFor(f.latitude, f.longitude);
+    const meta = HOSPITAL_DETAILS[f.name];
+    return {
+      id: i + 1,
+      name: f.name,
+      phone: meta?.phone ?? null,
+      email: meta?.email ?? null,
+      address: meta?.address ?? (district ? `${districtName(district)}, Kerala` : "Kerala"),
+      latitude: f.latitude,
+      longitude: f.longitude,
+      active: true,
+      district,
+      created_at: now,
+      updated_at: now,
+    };
+  });
+  const seeded: Hospital[] = [
+    ...activeList,
+    {
+      id: activeList.length + 1,
+      name: "Kannur District Hospital",
+      phone: "+91 497 273 1234",
+      email: "desk@kannurdh.demo.in",
+      address: "Burnassery, Kannur",
+      latitude: 11.8689,
+      longitude: 75.3555,
+      active: false,
+      district: "KNR",
+      created_at: now,
+      updated_at: now,
+    },
+  ];
   localStorage.setItem(HOSPITALS_KEY, JSON.stringify(seeded));
   return seeded;
 }

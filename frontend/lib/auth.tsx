@@ -8,6 +8,7 @@
  *   passwords — never reuse a real one).
  */
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
+import { HOSPITALS_KEY } from "./admin";
 import { USE_MOCK } from "./config";
 import { request } from "./http";
 import { supabaseAuth } from "./supabase-auth";
@@ -103,7 +104,7 @@ interface StoredUser extends User {
   mustChangePassword?: boolean;
 }
 
-const USERS_KEY = "accivoice.mock.users.v4";
+const USERS_KEY = "accivoice.mock.users.v5";
 export const DEMO_PASSWORD = "demo1234";
 
 const SEED: StoredUser[] = [
@@ -114,8 +115,71 @@ const SEED: StoredUser[] = [
     name: "Emergency Desk",
     email: "hospital@demo.in",
     password: DEMO_PASSWORD,
-    hospitalId: "H001",
+    hospitalId: "1",
     hospitalName: "City Hospital",
+  },
+  {
+    id: "u-hospital-2",
+    role: "hospital",
+    name: "Casualty Duty Officer",
+    email: "general.hospital@demo.in",
+    password: DEMO_PASSWORD,
+    hospitalId: "2",
+    hospitalName: "General Hospital",
+  },
+  {
+    id: "u-hospital-3",
+    role: "hospital",
+    name: "Trauma Triage Desk",
+    email: "mch.kochi@demo.in",
+    password: DEMO_PASSWORD,
+    hospitalId: "3",
+    hospitalName: "Medical College Hospital",
+  },
+  {
+    id: "u-hospital-4",
+    role: "hospital",
+    name: "Aluva Casualty Desk",
+    email: "aluva.dh@demo.in",
+    password: DEMO_PASSWORD,
+    hospitalId: "4",
+    hospitalName: "District Hospital",
+  },
+  {
+    id: "u-hospital-5",
+    role: "hospital",
+    name: "Thrissur Trauma Coordinator",
+    email: "thrissur.mch@demo.in",
+    password: DEMO_PASSWORD,
+    hospitalId: "5",
+    hospitalName: "Thrissur Medical College Hospital",
+  },
+  {
+    id: "u-hospital-6",
+    role: "hospital",
+    name: "Kozhikode Emergency Desk",
+    email: "kozhikode.mch@demo.in",
+    password: DEMO_PASSWORD,
+    hospitalId: "6",
+    hospitalName: "Kozhikode Medical College Hospital",
+  },
+  {
+    id: "u-hospital-7",
+    role: "hospital",
+    name: "TVM Casualty Coordinator",
+    email: "tvm.mch@demo.in",
+    password: DEMO_PASSWORD,
+    hospitalId: "7",
+    hospitalName: "Thiruvananthapuram Medical College",
+  },
+  {
+    id: "u-hospital-8",
+    role: "hospital",
+    name: "Kollam Emergency Desk",
+    email: "kollam.dh@demo.in",
+    password: DEMO_PASSWORD,
+    hospitalId: "8",
+    hospitalName: "Kollam District Hospital",
   },
   { id: "u-admin", role: "admin", name: "System Admin", email: "admin@demo.in", password: DEMO_PASSWORD },
   // District admin for Ernakulam (mock): manages only Ernakulam hospitals and staff.
@@ -148,7 +212,7 @@ function loadUsers(): StoredUser[] {
 function mockHospitalInactive(name?: string): boolean {
   if (!name) return false;
   try {
-    const list: { name: string; active: boolean }[] = JSON.parse(localStorage.getItem("accivoice.mock.hospitals.v1") ?? "[]");
+    const list: { name: string; active: boolean }[] = JSON.parse(localStorage.getItem(HOSPITALS_KEY) ?? "[]");
     return list.some((h) => h.name === name && !h.active);
   } catch {
     return false;

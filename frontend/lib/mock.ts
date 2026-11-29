@@ -11,22 +11,10 @@ import type {
   VoiceUpdateResult,
 } from "@/types/incident";
 import { mockActiveHospitals } from "./admin";
-import { districtFor } from "./districts";
-import { FACILITIES, coordsFor, distanceKm } from "./geo";
+import { districtFor, districtName } from "./districts";
+import { FACILITIES, HOSPITAL_DETAILS, MALAYALAM_PLACES, PLACES as GEO_PLACES, coordsFor, distanceKm } from "./geo";
 
-const PLACES = [
-  "Kakkanad Junction",
-  "Kalamassery",
-  "Edappally",
-  "Vyttila",
-  "Thevara",
-  "Aluva",
-  "Palarivattom",
-  "Kaloor",
-  "Infopark",
-  "Thrikkakara",
-  "MG Road",
-];
+const PLACES = Object.keys(GEO_PLACES);
 
 const VEHICLES: Record<string, string[]> = {
   bike: ["bike", "motorcycle", "scooter", "two wheeler", "ബൈക്ക്", "സ്കൂട്ടർ"],
@@ -50,19 +38,15 @@ function findPlaces(text: string): { place: string; negated: boolean }[] {
   const found: { place: string; negated: boolean; idx: number }[] = [];
   for (const place of PLACES) {
     const key = place.split(" ")[0].toLowerCase();
-    const idx = lower.indexOf(key);
+    const match = key.length <= 2 ? lower.match(new RegExp(`\\b${place.toLowerCase()}\\b`)) : lower.match(new RegExp(`\\b${key}`));
+    const idx = match?.index ?? -1;
     if (idx === -1) continue;
     const before = lower.slice(Math.max(0, idx - 6), idx);
     const after = lower.slice(idx + key.length, idx + key.length + 12);
     const negated = /not\s*$/.test(before) || /^\S*\s+alla/.test(after);
     found.push({ place, negated, idx });
   }
-  const malayalamPlaces: [string, string][] = [
-    ["കാക്കനാട്", "Kakkanad Junction"], ["ഇടപ്പള്ളി", "Edappally"], ["വൈറ്റില", "Vyttila"],
-    ["തേവര", "Thevara"], ["ആലുവ", "Aluva"], ["കളമശ്ശേരി", "Kalamassery"],
-    ["പാലാരിവട്ടം", "Palarivattom"], ["കലൂർ", "Kaloor"],
-  ];
-  for (const [alias, place] of malayalamPlaces) {
+  for (const [alias, place] of MALAYALAM_PLACES) {
     const idx = lower.indexOf(alias);
     if (idx !== -1) found.push({ place, negated: false, idx });
   }
@@ -118,7 +102,7 @@ export async function mockAnalyze(transcript: string): Promise<AccidentAnalysis>
 // Persisted in localStorage so the witness view and the control room (two tabs in
 // the same browser) share one simulated backend. Nothing here contacts real services.
 
-const STORE_KEY = "accivoice.mock.incidents.v4";
+const STORE_KEY = "accivoice.mock.incidents.v5";
 
 function load(): Record<string, Incident> {
   if (typeof window === "undefined") return {};
@@ -151,10 +135,49 @@ export function resetMockData() {
 
 const ago = (min: number) => new Date(Date.now() - min * 60_000).toISOString();
 
-/** A few earlier incidents so the dashboard isn't empty at demo start. */
+function assignedHospital(name: string | null | undefined, lat: number | null, lon: number | null) {
+  if (!name || lat == null || lon == null) return null;
+  const f = FACILITIES.find((item) => item.type === "hospital" && item.name === name);
+  if (!f) return null;
+  const district = districtFor(f.latitude, f.longitude);
+  return {
+    id: Number(f.id.replace(/\D/g, "")) || 1,
+    name: f.name,
+    address: HOSPITAL_DETAILS[f.name]?.address ?? (district ? `${districtName(district)}, Kerala` : "Kerala"),
+    latitude: f.latitude,
+    longitude: f.longitude,
+    distance_km: Math.round(distanceKm([lat, lon], [f.latitude, f.longitude]) * 100) / 100,
+  };
+}
+
+/** Realistic Kerala demo incidents spanning reporting, dispatch, hospital acceptance, and resolution. */
 function seed(): Record<string, Incident> {
-  const base = (id: string, loc: string, min: number, extra: Partial<Incident>): Incident => {
-    const [lat, lon] = coordsFor(loc) ?? [null, null];
+  const ev = (min: number, event: string, actor: string, code?: string) => ({
+    time: ago(min),
+    event,
+    actor,
+    ...(code ? { code } : {}),
+  });
+
+  const make = (
+    id: string,
+    loc: string,
+    min: number,
+    extra: Partial<Incident> & { events?: { time: string; event: string; actor: string; code?: string }[] },
+  ): Incident => {
+    const [fallbackLat, fallbackLon] = coordsFor(loc) ?? [null, null];
+    const lat = extra.latitude ?? fallbackLat;
+    const lon = extra.longitude ?? fallbackLon;
+    const { events = [], ...rest } = extra;
+    const timeline = [
+      ev(min, "Accident reported", "Witness", "ACCIDENT_REPORTED"),
+      ev(min, "Witness confirmed details", "Witness"),
+      ...events,
+    ];
+    const latest = timeline[timeline.length - 1]?.time ?? ago(min);
+    const hospital =
+      rest.hospital !== undefined ? rest.hospital : assignedHospital(rest.selected_hospital, lat, lon);
+
     return {
       id,
       transcript: "",
@@ -169,110 +192,332 @@ function seed(): Record<string, Incident> {
       police_status: "PENDING",
       ambulance_status: "NOT_REQUIRED",
       hospital_status: "NOT_REQUIRED",
-      traffic_status: "NOT_REQUIRED",
+      traffic_status: "NORMAL",
       selected_hospital: null,
       selected_ambulance: null,
+      hospital,
       created_at: ago(min),
-      updated_at: ago(min),
-      timeline: [
-        { time: ago(min), event: "Accident reported", actor: "Witness" },
-        { time: ago(min), event: "Witness confirmed details", actor: "Witness" },
-      ],
-      ...extra,
+      updated_at: latest,
+      timeline,
+      ...rest,
     };
   };
-  const list = [
-    base("ACC-1021", "Aluva", 140, {
-      transcript: "Aluva bypass-il lorry-um car-um idichu. Driver-kku parikk und.",
-      vehicles: ["lorry", "car"],
+
+  const list: Incident[] = [
+    // 1. Newly reported incident waiting for police (Edappally)
+    make("ACC-1023", "Edappally Toll Junction", 4, {
+      latitude: 10.0261,
+      longitude: 76.3086,
+      transcript: "Edappally toll junction-il car-um bike-um thammil idichu. Bike rider-kku kaalinu parikk und, traffic block aavunnu.",
+      vehicles: ["car", "bike"],
       injury_reported: true,
+      road_blocked: true,
       priority: "HIGH",
-      status: "RESOLVED",
-      police_status: "ARRIVED",
-      ambulance_status: "ARRIVED",
-      hospital_status: "ACCEPTED",
-      selected_ambulance: "Ambulance Unit 4",
-      selected_hospital: "District Hospital",
-      updated_at: ago(95),
+      status: "REPORTED",
+      police_status: "PENDING",
+      hospital_status: "NOTIFIED",
+      selected_hospital: "Medical College Hospital",
+      traffic_status: "BLOCKED",
+      events: [
+        ev(4, "Incident assigned to Medical College Hospital", "System", "HOSPITAL_ASSIGNED"),
+        ev(4, "Medical College Hospital notified", "Control room", "HOSPITAL_NOTIFIED"),
+      ],
     }),
-    base("ACC-1022", "Vyttila", 26, {
-      transcript: "Vyttila hub-inte aduthu bus-um auto-um thammil idichu. Road block aanu.",
-      vehicles: ["bus", "auto"],
+
+    // 2. Serious bike/car collision with injuries & blocked road; hospital notified (Kakkanad)
+    make("ACC-1022", "Kakkanad Junction", 12, {
+      transcript: "Kakkanad junction-il speed-il vanna car bike-ine idichu. Bike rider unconscious aanu, road muzhuvan block aanu.",
+      vehicles: ["car", "bike"],
+      injury_reported: true,
+      road_blocked: true,
+      priority: "CRITICAL",
+      status: "CONFIRMED",
+      police_status: "DISPATCHED",
+      hospital_status: "NOTIFIED",
+      selected_hospital: "City Hospital",
+      traffic_status: "BLOCKED",
+      events: [
+        ev(11, "Incident assigned to City Hospital", "System", "HOSPITAL_ASSIGNED"),
+        ev(11, "City Hospital notified", "Control room", "HOSPITAL_NOTIFIED"),
+        ev(9, "Police dispatched", "Control room", "POLICE_STATUS_UPDATED"),
+        ev(8, "Road blockage confirmed", "Control room", "TRAFFIC_STATUS_UPDATED"),
+      ],
+    }),
+
+    // 3. Newly reported incident waiting for police (Kollam)
+    make("ACC-1013", "Kollam Chinnakada", 18, {
+      latitude: 8.8878,
+      longitude: 76.5913,
+      transcript: "Kollam Chinnakada junction-il private bus-um bike-um idichu. Bike rider-kku parikk und, traffic jam aanu.",
+      vehicles: ["bus", "bike"],
+      injury_reported: true,
+      road_blocked: true,
+      priority: "HIGH",
+      status: "REPORTED",
+      police_status: "PENDING",
+      hospital_status: "NOTIFIED",
+      selected_hospital: "Kollam District Hospital",
+      traffic_status: "BLOCKED",
+      events: [
+        ev(18, "Incident assigned to Kollam District Hospital", "System", "HOSPITAL_ASSIGNED"),
+        ev(18, "Kollam District Hospital notified", "Control room", "HOSPITAL_NOTIFIED"),
+      ],
+    }),
+
+    // 4. Accident where hospital accepted & ambulance requested (Infopark)
+    make("ACC-1021", "Infopark", 23, {
+      transcript: "Infopark phase 1 gate-inte munnil car-um scooter-um idichu. Scooter yathrakkaranu thalaikku parikk und.",
+      vehicles: ["car", "scooter"],
+      injury_reported: true,
+      road_blocked: false,
+      priority: "CRITICAL",
+      status: "RESPONDING",
+      police_status: "ARRIVED",
+      hospital_status: "ACCEPTED",
+      selected_hospital: "City Hospital",
+      ambulance_status: "REQUESTED",
+      traffic_status: "NORMAL",
+      events: [
+        ev(22, "Incident assigned to City Hospital", "System", "HOSPITAL_ASSIGNED"),
+        ev(22, "City Hospital notified", "Control room", "HOSPITAL_NOTIFIED"),
+        ev(20, "Police dispatched", "Control room", "POLICE_STATUS_UPDATED"),
+        ev(15, "City Hospital accepted patient", "City Hospital", "HOSPITAL_ACCEPTED"),
+        ev(13, "Police arrived at scene", "Police", "POLICE_STATUS_UPDATED"),
+        ev(11, "Ambulance requested", "City Hospital", "AMBULANCE_REQUESTED"),
+      ],
+    }),
+
+    // 5. Multi-vehicle collision with ambulance en route & traffic diversion (Kochi / Ernakulam)
+    make("ACC-1020", "MG Road, Kochi", 38, {
+      latitude: 9.9719,
+      longitude: 76.284,
+      transcript: "MG Road Jos Junction-il moonnu car-um oru auto-um koodi idichu. Randu perkku parikk und, valiya block aanu.",
+      vehicles: ["car", "auto"],
+      injury_reported: true,
+      road_blocked: true,
+      priority: "CRITICAL",
+      status: "RESPONDING",
+      police_status: "ARRIVED",
+      hospital_status: "ACCEPTED",
+      selected_hospital: "General Hospital",
+      ambulance_status: "EN_ROUTE",
+      selected_ambulance: "Ambulance Unit 3",
+      traffic_status: "DIVERSION_INITIATED",
+      events: [
+        ev(37, "Incident assigned to General Hospital", "System", "HOSPITAL_ASSIGNED"),
+        ev(37, "General Hospital notified", "Control room", "HOSPITAL_NOTIFIED"),
+        ev(35, "Police dispatched", "Control room", "POLICE_STATUS_UPDATED"),
+        ev(33, "General Hospital accepted patient", "General Hospital", "HOSPITAL_ACCEPTED"),
+        ev(31, "Ambulance requested", "General Hospital", "AMBULANCE_REQUESTED"),
+        ev(29, "Ambulance Unit 3 dispatched", "General Hospital", "AMBULANCE_DISPATCHED"),
+        ev(26, "Police arrived at scene", "Police", "POLICE_STATUS_UPDATED"),
+        ev(24, "Traffic diversion initiated", "Traffic team", "TRAFFIC_STATUS_UPDATED"),
+        ev(19, "Ambulance en route", "Ambulance team", "AMBULANCE_EN_ROUTE"),
+      ],
+    }),
+
+    // 6. Bus/car collision requiring police response & traffic diversion (Thrissur)
+    make("ACC-1019", "Thrissur Swaraj Round", 55, {
+      latitude: 10.5276,
+      longitude: 76.2144,
+      transcript: "Thrissur Swaraj Round-il KSRTC bus-um car-um thammil idichu. Aarkkum serious parikk illa pakshe road block aanu.",
+      vehicles: ["bus", "car"],
+      injury_reported: false,
       road_blocked: true,
       priority: "HIGH",
       status: "RESPONDING",
       police_status: "DISPATCHED",
+      hospital_status: "NOT_REQUIRED",
+      ambulance_status: "NOT_REQUIRED",
       traffic_status: "DIVERSION_INITIATED",
-      updated_at: ago(18),
+      events: [
+        ev(51, "Police dispatched", "Control room", "POLICE_STATUS_UPDATED"),
+        ev(46, "Road blockage confirmed", "Control room", "TRAFFIC_STATUS_UPDATED"),
+        ev(42, "Traffic diversion initiated", "Traffic team", "TRAFFIC_STATUS_UPDATED"),
+      ],
     }),
-    base("ACC-1023", "Edappally", 7, {
-      transcript: "Edappally signal-il randu car thammil cheriya accident. Aarkum parikk illa.",
+
+    // 7. Hospital declined — reassignment needed (Vyttila)
+    make("ACC-1018", "Vyttila", 78, {
+      transcript: "Vyttila hub-inte aduthu lorry-um bike-um idichu. Bike rider-kku parikk und, thottadutha hospital ICU full aanu.",
+      vehicles: ["lorry", "bike"],
+      injury_reported: true,
+      road_blocked: true,
+      priority: "HIGH",
+      status: "RESPONDING",
+      police_status: "ARRIVED",
+      hospital_status: "DECLINED",
+      selected_hospital: "City Hospital",
+      ambulance_status: "NOT_REQUIRED",
+      traffic_status: "BLOCKED",
+      events: [
+        ev(77, "Incident assigned to City Hospital", "System", "HOSPITAL_ASSIGNED"),
+        ev(77, "City Hospital notified", "Control room", "HOSPITAL_NOTIFIED"),
+        ev(74, "Police dispatched", "Control room", "POLICE_STATUS_UPDATED"),
+        ev(69, "City Hospital declined — unable to receive patient", "City Hospital", "HOSPITAL_DECLINED"),
+        ev(64, "Police arrived at scene", "Police", "POLICE_STATUS_UPDATED"),
+      ],
+    }),
+
+    // 8. Ambulance has arrived at scene (Thiruvananthapuram)
+    make("ACC-1017", "Thiruvananthapuram Kazhakootam", 105, {
+      latitude: 8.5686,
+      longitude: 76.8731,
+      transcript: "Thiruvananthapuram Kazhakootam bypass-il car divider-il idichu. Driver-kku nenjil vedana und, emergency sahayam venam.",
       vehicles: ["car"],
+      injury_reported: true,
+      road_blocked: false,
+      priority: "HIGH",
+      status: "RESPONDING",
+      police_status: "ARRIVED",
+      hospital_status: "ACCEPTED",
+      selected_hospital: "Thiruvananthapuram Medical College",
+      ambulance_status: "ARRIVED",
+      selected_ambulance: "Ambulance Unit 7 (TVM)",
+      traffic_status: "NORMAL",
+      events: [
+        ev(104, "Incident assigned to Thiruvananthapuram Medical College", "System", "HOSPITAL_ASSIGNED"),
+        ev(104, "Thiruvananthapuram Medical College notified", "Control room", "HOSPITAL_NOTIFIED"),
+        ev(101, "Police dispatched", "Control room", "POLICE_STATUS_UPDATED"),
+        ev(98, "Thiruvananthapuram Medical College accepted patient", "Thiruvananthapuram Medical College", "HOSPITAL_ACCEPTED"),
+        ev(96, "Ambulance requested", "Thiruvananthapuram Medical College", "AMBULANCE_REQUESTED"),
+        ev(94, "Ambulance Unit 7 (TVM) dispatched", "Thiruvananthapuram Medical College", "AMBULANCE_DISPATCHED"),
+        ev(90, "Police arrived at scene", "Police", "POLICE_STATUS_UPDATED"),
+        ev(87, "Ambulance en route", "Ambulance team", "AMBULANCE_EN_ROUTE"),
+        ev(80, "Ambulance arrived at scene", "Ambulance team", "AMBULANCE_ARRIVED"),
+      ],
     }),
-    base("ACC-1018", "Kalamassery", 300, {
-      transcript: "Kalamassery HMT road-il bike thenni veenu. Rider-kku cheriya parikk.",
+
+    // 9. Minor two-wheeler accident with no injury reported (Kozhikode)
+    make("ACC-1016", "Kozhikode Mavoor Road", 145, {
+      latitude: 11.2588,
+      longitude: 75.7885,
+      transcript: "Kozhikode Mavoor Road-il randu scooter thammil cheriya thattu. Aarkkum parikk illa, road clear aanu.",
+      vehicles: ["scooter"],
+      injury_reported: false,
+      road_blocked: false,
+      priority: "MEDIUM",
+      status: "CONFIRMED",
+      police_status: "PENDING",
+      hospital_status: "PENDING",
+      ambulance_status: "NOT_REQUIRED",
+      traffic_status: "NORMAL",
+      events: [
+        ev(142, "Road cleared — traffic normal", "Control room", "TRAFFIC_STATUS_UPDATED"),
+      ],
+    }),
+
+    // 10. Active case with ambulance dispatched (Palarivattom)
+    make("ACC-1015", "Palarivattom", 190, {
+      transcript: "Palarivattom flyover-inte aduthu auto-um bike-um idichu. Auto yathrakkaranu kaalinu parikk und.",
+      vehicles: ["auto", "bike"],
+      injury_reported: true,
+      road_blocked: false,
+      priority: "MEDIUM",
+      status: "RESPONDING",
+      police_status: "DISPATCHED",
+      hospital_status: "ACCEPTED",
+      selected_hospital: "City Hospital",
+      ambulance_status: "DISPATCHED",
+      selected_ambulance: "Ambulance Unit 2",
+      traffic_status: "NORMAL",
+      events: [
+        ev(188, "Incident assigned to City Hospital", "System", "HOSPITAL_ASSIGNED"),
+        ev(188, "City Hospital notified", "Control room", "HOSPITAL_NOTIFIED"),
+        ev(184, "Police dispatched", "Control room", "POLICE_STATUS_UPDATED"),
+        ev(180, "City Hospital accepted patient", "City Hospital", "HOSPITAL_ACCEPTED"),
+        ev(177, "Ambulance requested", "City Hospital", "AMBULANCE_REQUESTED"),
+        ev(174, "Ambulance Unit 2 dispatched", "City Hospital", "AMBULANCE_DISPATCHED"),
+      ],
+    }),
+
+    // 11. Resolved accident from earlier today with full timeline (Aluva)
+    make("ACC-1014", "Aluva", 310, {
+      transcript: "Aluva bypass-il lorry-um car-um idichu. Driver-kku parikk und, highway block aayi.",
+      vehicles: ["lorry", "car"],
+      injury_reported: true,
+      road_blocked: true,
+      priority: "HIGH",
+      status: "RESOLVED",
+      police_status: "ARRIVED",
+      hospital_status: "ACCEPTED",
+      selected_hospital: "District Hospital",
+      ambulance_status: "ARRIVED",
+      selected_ambulance: "Ambulance Unit 4",
+      traffic_status: "NORMAL",
+      events: [
+        ev(308, "Incident assigned to District Hospital", "System", "HOSPITAL_ASSIGNED"),
+        ev(308, "District Hospital notified", "Control room", "HOSPITAL_NOTIFIED"),
+        ev(305, "Police dispatched", "Control room", "POLICE_STATUS_UPDATED"),
+        ev(301, "District Hospital accepted patient", "District Hospital", "HOSPITAL_ACCEPTED"),
+        ev(299, "Ambulance requested", "District Hospital", "AMBULANCE_REQUESTED"),
+        ev(296, "Ambulance Unit 4 dispatched", "District Hospital", "AMBULANCE_DISPATCHED"),
+        ev(290, "Police arrived at scene", "Police", "POLICE_STATUS_UPDATED"),
+        ev(286, "Traffic diversion initiated", "Traffic team", "TRAFFIC_STATUS_UPDATED"),
+        ev(282, "Ambulance en route", "Ambulance team", "AMBULANCE_EN_ROUTE"),
+        ev(272, "Ambulance arrived at scene", "Ambulance team", "AMBULANCE_ARRIVED"),
+        ev(255, "Road cleared — traffic normal", "Traffic team", "TRAFFIC_STATUS_UPDATED"),
+        ev(240, "Incident resolved", "Control room", "INCIDENT_RESOLVED"),
+      ],
+    }),
+
+    // 12. Resolved incident from yesterday (Kalamassery / City Hospital)
+    make("ACC-1012", "Kalamassery", 1560, {
+      transcript: "Kalamassery HMT road-il bike thenni veenu. Rider-kku cheriya parikk und.",
       vehicles: ["bike"],
       injury_reported: true,
+      road_blocked: false,
       priority: "MEDIUM",
       status: "RESOLVED",
       police_status: "ARRIVED",
-      ambulance_status: "ARRIVED",
       hospital_status: "ACCEPTED",
-      selected_ambulance: "Ambulance Unit 2",
-      selected_hospital: "Medical College Hospital",
-      updated_at: ago(250),
-    }),
-    base("ACC-1020", "Infopark", 48, {
-      transcript: "Infopark phase one gate-inte munnil car-um scooter-um idichu. Scooter yathrakkaran veenu kidakkunnu.",
-      vehicles: ["car", "scooter"],
-      injury_reported: true,
-      priority: "CRITICAL",
-      status: "RESPONDING",
-      police_status: "ARRIVED",
-      ambulance_status: "EN_ROUTE",
-      hospital_status: "NOTIFIED",
-      selected_ambulance: "Ambulance Unit 1",
       selected_hospital: "City Hospital",
-      updated_at: ago(31),
+      ambulance_status: "ARRIVED",
+      selected_ambulance: "Ambulance Unit 2",
+      traffic_status: "NORMAL",
+      events: [
+        ev(1558, "Incident assigned to City Hospital", "System", "HOSPITAL_ASSIGNED"),
+        ev(1558, "City Hospital notified", "Control room", "HOSPITAL_NOTIFIED"),
+        ev(1552, "Police dispatched", "Control room", "POLICE_STATUS_UPDATED"),
+        ev(1548, "City Hospital accepted patient", "City Hospital", "HOSPITAL_ACCEPTED"),
+        ev(1544, "Ambulance requested", "City Hospital", "AMBULANCE_REQUESTED"),
+        ev(1540, "Ambulance Unit 2 dispatched", "City Hospital", "AMBULANCE_DISPATCHED"),
+        ev(1532, "Police arrived at scene", "Police", "POLICE_STATUS_UPDATED"),
+        ev(1520, "Ambulance arrived at scene", "Ambulance team", "AMBULANCE_ARRIVED"),
+        ev(1490, "Incident resolved", "Control room", "INCIDENT_RESOLVED"),
+      ],
     }),
-    base("ACC-1019", "Palarivattom", 75, {
-      transcript: "Palarivattom bypass-il auto-um car-um cheriya idi. Parikk illa, road clear aanu.",
-      vehicles: ["auto", "car"],
-      priority: "LOW",
-      status: "RESPONDING",
-      police_status: "DISPATCHED",
-      updated_at: ago(70),
+
+    // 13. Resolved older incident from 2 days ago (Ernakulam South)
+    make("ACC-1011", "Ernakulam South", 2940, {
+      latitude: 9.9679,
+      longitude: 76.2906,
+      transcript: "Ernakulam South railway station road-il car-um auto-um idichu. Aarkkum serious parikk illa, oru lane block aayi.",
+      vehicles: ["car", "auto"],
+      injury_reported: false,
+      road_blocked: true,
+      priority: "MEDIUM",
+      status: "RESOLVED",
+      police_status: "ARRIVED",
+      hospital_status: "ACCEPTED",
+      selected_hospital: "General Hospital",
+      ambulance_status: "ARRIVED",
+      selected_ambulance: "Ambulance Unit 3",
+      traffic_status: "NORMAL",
+      events: [
+        ev(2937, "Incident assigned to General Hospital", "System", "HOSPITAL_ASSIGNED"),
+        ev(2937, "General Hospital notified", "Control room", "HOSPITAL_NOTIFIED"),
+        ev(2932, "Police dispatched", "Control room", "POLICE_STATUS_UPDATED"),
+        ev(2925, "General Hospital accepted patient", "General Hospital", "HOSPITAL_ACCEPTED"),
+        ev(2920, "Ambulance Unit 3 dispatched", "General Hospital", "AMBULANCE_DISPATCHED"),
+        ev(2915, "Police arrived at scene", "Police", "POLICE_STATUS_UPDATED"),
+        ev(2905, "Ambulance arrived at scene", "Ambulance team", "AMBULANCE_ARRIVED"),
+        ev(2880, "Road cleared — traffic normal", "Traffic team", "TRAFFIC_STATUS_UPDATED"),
+        ev(2860, "Incident resolved", "Control room", "INCIDENT_RESOLVED"),
+      ],
     }),
   ];
-  list[0].timeline!.push(
-    { time: ago(136), event: "Police dispatched", actor: "Control room" },
-    { time: ago(135), event: "Ambulance Unit 4 dispatched", actor: "Control room" },
-    { time: ago(128), event: "District Hospital notified", actor: "Control room" },
-    { time: ago(122), event: "Ambulance arrived at scene", actor: "Ambulance team" },
-    { time: ago(110), event: "District Hospital accepted patient", actor: "Hospital" },
-    { time: ago(95), event: "Incident resolved", actor: "Control room" },
-  );
-  const byId = Object.fromEntries(list.map((i) => [i.id, i]));
-  byId["ACC-1018"].timeline!.push(
-    { time: ago(296), event: "Police dispatched", actor: "Control room" },
-    { time: ago(295), event: "Ambulance Unit 2 dispatched", actor: "Control room" },
-    { time: ago(290), event: "Medical College Hospital notified", actor: "Control room" },
-    { time: ago(280), event: "Ambulance arrived at scene", actor: "Ambulance team" },
-    { time: ago(265), event: "Medical College Hospital accepted patient", actor: "Hospital" },
-    { time: ago(250), event: "Incident resolved", actor: "Control room" },
-  );
-  byId["ACC-1020"].timeline!.push(
-    { time: ago(46), event: "Police dispatched", actor: "Control room" },
-    { time: ago(45), event: "Ambulance Unit 1 dispatched", actor: "Control room" },
-    { time: ago(44), event: "City Hospital notified", actor: "Control room" },
-    { time: ago(38), event: "Police arrived at scene", actor: "Police" },
-    { time: ago(31), event: "Ambulance en route", actor: "Ambulance team" },
-  );
-  byId["ACC-1019"].timeline!.push({ time: ago(70), event: "Police dispatched", actor: "Control room" });
-  list[1].timeline!.push(
-    { time: ago(22), event: "Police dispatched", actor: "Control room" },
-    { time: ago(18), event: "Traffic diversion initiated", actor: "Traffic team" },
-  );
+
   return Object.fromEntries(list.map((i) => [i.id, i]));
 }
 
