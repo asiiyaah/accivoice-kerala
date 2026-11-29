@@ -33,6 +33,7 @@ AcciVoice Kerala is a **voice-first emergency incident reporting and response-co
 - [WISPR × Scaler Hackathon](#wispr--scaler-hackathon)
 - [Team Contributions](#team-contributions)
 - [Future Scope](#future-scope)
+- [License](#license)
 
 ---
 
@@ -701,3 +702,9 @@ The following capabilities are **not implemented in the current prototype** and 
 - Real-time push notifications / WebSockets replacing polling
 - Offline / low-connectivity SMS or queued submission fallback
 - Production-grade hardening, SLA monitoring, and regulatory compliance
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
