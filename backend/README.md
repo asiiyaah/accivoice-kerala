@@ -52,9 +52,9 @@ Open `http://127.0.0.1:8000/docs` for interactive API documentation. CORS allows
 
 The reporting flow is guest-first: a witness can submit an incident and contact details without creating an account. A Reporter contact record is created or reused, then associated with the Incident. A login account is optional and can be created later from the secure link in the confirmation email. Reporter contact identity and User login identity remain separate; knowing an email, phone number, or incident ID never grants tracking access.
 
-All auth settings come from the environment. `JWT_SECRET_KEY` must be at least 32 characters; replace the local example with a securely generated secret in production. `JWT_ALGORITHM` defaults to `HS256`, and `JWT_ACCESS_TOKEN_EXPIRE_MINUTES` defaults to 60. Render should provide a strong `JWT_SECRET_KEY` as a separate environment variable from `DATABASE_URL`.
+Supabase Auth owns authentication and password storage. Set backend `SUPABASE_URL` to the Supabase project's HTTPS URL; access tokens are verified against `{SUPABASE_URL}/auth/v1/.well-known/jwks.json`, with issuer `{SUPABASE_URL}/auth/v1` and audience `authenticated`. Only legacy HS256 projects need backend-only `SUPABASE_JWT_SECRET`. `SUPABASE_SERVICE_ROLE_KEY` is backend-only and required for staff create/update/link operations and seed scripts. Never put it in a frontend environment variable. Frontend live mode needs the public `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` values. Configure Supabase Auth's **Site URL** to the frontend origin and add allowed redirect URLs for local and production frontend origins. The current client does not override `emailRedirectTo`. No Supabase key is required in mock mode.
 
-Public registration creates `REPORTER` accounts only. `POLICE`, `HOSPITAL`, and `ADMIN` accounts are provisioned through controlled seed or admin workflows; clients cannot select a role during registration. Passwords use Argon2 hashes, and hashes are never returned by the API. Hospital users belong to exactly one Hospital; all other roles have no `hospital_id`.
+The backend keeps its `users` table as the application profile and authorization source. Its unique nullable `auth_user_id` maps the verified Supabase UUID to `REPORTER`, `POLICE`, `HOSPITAL`, or `ADMIN`; role, hospital association and active status remain database-controlled. New profiles have no local password hash. Legacy hashes are retained during migration but are no longer accepted for login. Public reporter profile bootstrap cannot select a role and refuses to link an unassociated account by matching email alone. Staff identities are created through the server-side admin API during controlled provisioning. Hospital users belong to exactly one Hospital; all other roles have no `hospital_id`.
 
 ### Roles and hospital response workflow
 
@@ -71,16 +71,18 @@ Only `POLICE` can update police and traffic states or resolve incidents. Only th
 
 | Method | Path | Access | Purpose |
 | --- | --- | --- | --- |
-| POST | `/api/auth/register` | Public | Create a reporter account and receive a token |
-| POST | `/api/auth/login` | Public | Verify credentials and receive a token |
+| POST | `/api/auth/register` | Authenticated Supabase identity | Create the reporter application profile |
+| POST | `/api/auth/login` | Removed | Sign in through Supabase Auth |
 | GET | `/api/auth/me` | Authenticated | Return public profile, including `hospital_name` for hospital users |
-| POST | `/api/auth/claim` | Public or matching authenticated reporter | Create/link an account from a one time incident claim token |
+| POST | `/api/auth/claim/details` | Public with a valid claim token | Return the email/name associated with a one time claim link |
+| POST | `/api/auth/claim` | Matching authenticated reporter | Link a guest report to the reporter application account |
 | POST | `/api/admin/hospitals` | ADMIN | Create a hospital |
 | GET/PATCH | `/api/admin/hospitals/{hospital_id}` | ADMIN | View or update hospital details and active state |
 | GET | `/api/admin/hospitals` | ADMIN | List hospitals |
 | POST | `/api/admin/hospitals/{hospital_id}/users` | ADMIN | Provision a hospital account |
 | GET | `/api/admin/hospitals/{hospital_id}/users` | ADMIN | List staff assigned to a hospital |
 | PATCH | `/api/admin/users/{user_id}` | ADMIN | Update/deactivate a hospital account |
+| POST | `/api/admin/users/{user_id}/link-identity` | ADMIN | Link an existing staff profile to its email-confirmed Supabase identity |
 | POST | `/api/incidents` | Public; optional reporter token | Submit a guest or signed in incident |
 | GET | `/api/incidents/{id}/guest-tracking` | Public with incident-scoped tracking token | Read safe operational status and public timeline |
 | GET | `/api/me/incidents` | REPORTER | List incidents explicitly claimed by this account |
@@ -119,16 +121,17 @@ X-Guest-Tracking-Token: <token-from-email-fragment>
 
 The guest tracking endpoint is `GET /api/incidents/{incident_id}/guest-tracking`. It returns the incident ID, location, priority, operational statuses, assigned hospital name, timestamps, and a whitelist of generic public timeline events. It omits reporter contact details, transcript, injury/vehicle details, coordinates, internal notes, actor identity, and database IDs. The email explains that this view is account-free and does not show contact or medical information. Creating an account later remains optional and uses the separate claim link.
 
-After the frontend reads the `claim_token` fragment from the email link, it can create an account with:
+After the frontend reads the `claim_token` fragment from the email link, an unauthenticated guest can submit the token to `/api/auth/claim/details` to prefill the report email. The frontend creates the identity through Supabase Auth, then sends the same token with its Supabase bearer token to link the report:
 
 ```http
 POST /api/auth/claim
+Authorization: Bearer <supabase-access-token>
 Content-Type: application/json
 
-{"claim_token":"<token-from-email-link>","name":"Akhil","password":"a-strong-password"}
+{"claim_token":"<token-from-email-link>"}
 ```
 
-This creates a `REPORTER` User and links the Reporter record. If an account already exists for that email, the reporter must log in with that account and retry the claim request with its Bearer token; the token plus the authenticated account are both required to link it. Claiming only an incident ID or matching contact details is not supported. The returned JWT can then access `/api/me/incidents`.
+The verified Supabase identity must match the claim's email. This links the Reporter record to its application User; the same access token then authorizes `/api/me/incidents`. Claiming only an incident ID or matching contact details is not supported.
 
 An authenticated reporter submitting an incident with their own account email is linked immediately and continues to use `/api/me/incidents`. For guest submissions, an existing account with the same email does not gain authenticated access until the claim token is used. Repeated guest reports reuse a matching Reporter record where possible, but every guest incident has separate account-claim and tracking credentials.
 
@@ -140,21 +143,19 @@ Reporter tracking responses contain only incident ID, location, priority, curren
 
 `EMAIL_MODE=mock` is the local default. The mock captures reporter confirmations and assigned-hospital alerts in memory for development/tests; it does not send external mail or log credentials. To deliver real messages, configure `EMAIL_MODE=smtp`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_FROM_EMAIL`, and, when required by the provider, `SMTP_USERNAME` and `SMTP_PASSWORD`; STARTTLS is enabled by default. Configure `PUBLIC_APP_URL` for reporter claim, guest tracking, and hospital sign-in links. The guest email contains the tracking credential only in its emailed fragment link; email delivery errors are logged without tokens. Hospital assignment emails contain the incident ID, reported location, priority, and approximate straight-line distance; they omit reporter contact details and transcript. A hospital must have an email address configured to receive the alert. Provider credentials belong in environment variables, never source control. Email delivery is attempted only after the report and assignment commit; a mail failure does not undo either record.
 
-Register a reporter:
+Create a reporter's application profile after Supabase Auth sign-up (the client first obtains a Supabase access token):
 
 ```powershell
 $reporter = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/auth/register `
+  -Headers @{ Authorization = "Bearer $supabaseAccessToken" } `
   -ContentType 'application/json' `
-  -Body '{"name":"Test Reporter","email":"reporter@example.com","password":"password123"}'
+  -Body '{"name":"Test Reporter"}'
 ```
 
-Login and use the returned JWT as a Bearer token:
+Sign-in happens through Supabase Auth. Use its access token as a Bearer token for FastAPI:
 
 ```powershell
-$login = Invoke-RestMethod -Method Post -Uri http://127.0.0.1:8000/api/auth/login `
-  -ContentType 'application/json' `
-  -Body '{"email":"reporter@example.com","password":"password123"}'
-$headers = @{ Authorization = "Bearer $($login.access_token)" }
+$headers = @{ Authorization = "Bearer $supabaseAccessToken" }
 Invoke-RestMethod -Uri http://127.0.0.1:8000/api/auth/me -Headers $headers
 ```
 
@@ -162,7 +163,7 @@ Invoke-RestMethod -Uri http://127.0.0.1:8000/api/auth/me -Headers $headers
 
 The public `/api/analyze` route extracts structured fields from transcript text without creating an incident. This allows a guest witness to review the analysis before deciding whether to create an account. Speech-to-text remains a client-side responsibility.
 
-For local demos, seed one police account using environment-configured credentials. From `backend` in PowerShell:
+For staff access, set a backend-only `SUPABASE_SERVICE_ROLE_KEY`, then seed police/admin identities using environment-configured credentials. From `backend` in PowerShell:
 
 ```powershell
 $env:DEMO_POLICE_PASSWORD = 'PoliceDemo123!'
@@ -260,7 +261,7 @@ Wispr Flow was not available for an end-to-end dictation test in this environmen
 
 The Next.js frontend is present in `../frontend`. For local live integration, set `NEXT_PUBLIC_USE_MOCK=false` and `NEXT_PUBLIC_API_URL=http://localhost:8000` in `frontend/.env.local`; set the backend CORS allowlist to include the frontend origin. Guest witnesses can call public `POST /api/analyze` with transcript text, review the returned fields, then submit a confirmed report to `POST /api/incidents`. Analysis does not persist an incident; speech-to-text remains client-side. Incident coordinates are optional, and the backend does not invent a location when coordinates are unavailable.
 
-The frontend handles JWT-backed login, registration, role sessions, incident reporting and tracking, hospital response, and admin hospital management. `GET /api/auth/me` returns the assigned hospital's name for hospital users. Admins can retrieve hospital staff from `GET /api/admin/hospitals/{hospital_id}/users`. If a hospital declines, the backend tries the next nearest eligible hospital and returns to `PENDING` when none remain. Browser maps use Google Maps when a restricted `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is configured and OpenStreetMap otherwise. The current extraction service is deterministic text analysis, not an external AI provider.
+The frontend uses Supabase Auth for sign-up, sign-in, session renewal and logout; it sends Supabase access tokens to FastAPI. FastAPI verifies the signature, issuer, audience and expiry, then loads the matching application user so existing role-based authorization remains authoritative. `GET /api/auth/me` returns the safe app profile, including the assigned hospital name for hospital users. Admins can retrieve hospital staff from `GET /api/admin/hospitals/{hospital_id}/users`. Guest tracking remains public only with its incident-specific tracking token. If a hospital declines, the backend tries the next nearest eligible hospital and returns to `PENDING` when none remain. Browser maps use Google Maps when a restricted `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` is configured and OpenStreetMap otherwise. The current extraction service is deterministic text analysis, not an external AI provider.
 
 All JSON status values are uppercase. Invalid fields and status values return HTTP 422. Unknown incident IDs return HTTP 404. Responses include incident timestamps and a chronological `timeline`.
 

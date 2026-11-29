@@ -37,6 +37,8 @@ lives in the browser's localStorage, and demo accounts are pre-seeded.
 | `NEXT_PUBLIC_API_URL` | `http://localhost:8000` | Backend base URL |
 | `NEXT_PUBLIC_MOCK_ANALYZE` | same as `USE_MOCK` | `true` = keyword-based mock for `/api/analyze` only |
 | `NEXT_PUBLIC_GOOGLE_MAPS_API_KEY` | unset | Optional browser key for Google Maps; OpenStreetMap is used when unset |
+| `NEXT_PUBLIC_SUPABASE_URL` | unset | Supabase project URL, required for live authentication |
+| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | unset | Public Supabase anon/publishable key, required for live authentication; never use a service-role key |
 
 Restart the dev server after changing these.
 
@@ -71,13 +73,15 @@ arrives (backend in live mode; the mock does the same).
 
 ## Running against the backend (live mode)
 
-1. Start the backend (see `../backend/README.md`). It needs at least `JWT_SECRET_KEY`
-   (32+ characters); `CORS_ORIGINS` must include the frontend origin
+1. Configure `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in
+   `.env.local`, then start the backend (see `../backend/README.md`). Configure the
+   backend `SUPABASE_URL` to the same project and, only for legacy HS256 tokens,
+   `SUPABASE_JWT_SECRET`. `CORS_ORIGINS` must include the frontend origin
    (`http://localhost:3000` is allowed by default).
 2. Create the staff accounts the frontend signs in with:
-   - Police: `python -m app.seed_demo_police` with `DEMO_POLICE_PASSWORD` set (12+ characters;
+   - Police: `python -m app.seed_demo_police` with `SUPABASE_SERVICE_ROLE_KEY` and `DEMO_POLICE_PASSWORD` set (12+ characters;
      default email `police@accivoice.demo`)
-   - Admin: `python -m app.seed_admin` with `ADMIN_PASSWORD` set (16+ characters;
+   - Admin: `python -m app.seed_admin` with `SUPABASE_SERVICE_ROLE_KEY` and `ADMIN_PASSWORD` set (16+ characters;
      default email `admin@accivoice.local`)
    - Hospitals and hospital staff: sign in as admin → **Hospitals** → add a hospital
      (with latitude/longitude, or it is never auto-assigned) → create its users.
@@ -85,6 +89,8 @@ arrives (backend in live mode; the mock does the same).
    ```env
    NEXT_PUBLIC_USE_MOCK=false
    NEXT_PUBLIC_API_URL=http://localhost:8000
+   NEXT_PUBLIC_SUPABASE_URL=https://your-project.supabase.co
+   NEXT_PUBLIC_SUPABASE_ANON_KEY=your-public-anon-key
    ```
 
 ### Demo accounts (mock mode only)
@@ -111,7 +117,7 @@ All calls go through `lib/api.ts` (incidents), `lib/auth.tsx` (sign-in) and
 | Submit report | `POST /api/incidents` (`name`, `phone`, `email` required; coordinates optional) |
 | Guest live tracking | `GET /api/incidents/{id}/guest-tracking` with `X-Guest-Tracking-Token` |
 | Signed-in tracking, My Reports | `GET /api/me/incidents[/{id}]` |
-| Sign in / register / claim link | `POST /api/auth/login`, `/register`, `/claim` |
+| Sign in / register / claim link | Supabase Auth, then `/api/auth/me`, `/api/auth/register`, `/api/auth/claim` |
 | Police list, overview | `GET /api/incidents` |
 | Police actions, resolve | `PATCH /api/incidents/{id}/response`, `POST …/voice-update`, `POST …/resolve` |
 | Hospital desk | `GET /api/hospital/incidents[/{id}]`, `POST …/accept`, `…/decline`, `…/ambulance/{request\|dispatch\|en-route\|arrived}` |
