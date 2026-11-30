@@ -213,8 +213,7 @@ function ClosingChecklist({ incident: i, busy, onResolve }: { incident: Incident
   ];
   const open = items.filter((x) => !x.done);
   if (open.length) {
-    // Only worth showing once the response is under way.
-    if (i.status === "REPORTED") return null;
+    // Shown from verification onwards, so police always see what is left before closing.
     return (
       <p className="mb-6 rounded-xl border border-night-line bg-white/[0.03] px-4 py-3 text-sm text-white/60">
         <b className="text-white/80">Before closing:</b> {open.map((x) => x.label.toLowerCase()).join(" · ")}
