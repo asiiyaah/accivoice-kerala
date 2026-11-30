@@ -23,7 +23,7 @@ from app.time_utils import utc_now
 
 MIGRATIONS_DIR = Path(__file__).parents[1] / "migrations"
 ALEMBIC_INI = MIGRATIONS_DIR.parent / "alembic.ini"
-HEAD_REVISION = "0004_police_verification"
+HEAD_REVISION = "0005_incident_location_source"
 
 
 def migration_config(database_url: str) -> Config:
@@ -128,7 +128,8 @@ def test_alembic_initial_revision_creates_and_downgrades_postgresql_schema(postg
     for table in ("users", "hospitals", "incidents"):
         assert "district" in {column["name"] for column in inspect(engine).get_columns(table)}
     assert "audit_log" in inspect(engine).get_table_names()
-    assert "verification_status" in {column["name"] for column in inspect(engine).get_columns("incidents")}
+    incident_columns = {column["name"] for column in inspect(engine).get_columns("incidents")}
+    assert {"verification_status", "location_source", "location_accuracy_m"} <= incident_columns
     command.downgrade(config, "base")
     command.upgrade(config, "head")
     with engine.connect() as connection:

@@ -2,7 +2,7 @@ import re
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
 from app.time_utils import as_utc
 
 Priority = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
@@ -12,6 +12,7 @@ PoliceStatus = Literal["PENDING", "DISPATCHED", "ARRIVED"]
 AmbulanceStatus = Literal["NOT_REQUIRED", "REQUESTED", "DISPATCHED", "EN_ROUTE", "ARRIVED", "TRANSPORTING", "AT_HOSPITAL"]
 HospitalStatus = Literal["PENDING", "NOT_REQUIRED", "NOTIFIED", "ACCEPTED", "DECLINED", "WITHDRAWN"]
 VerificationStatus = Literal["PENDING", "VERIFIED", "REJECTED"]
+LocationSource = Literal["GPS", "PLACE"]
 RejectReason = Literal["FALSE_REPORT", "DUPLICATE", "OTHER"]
 TrafficStatus = Literal["NORMAL", "BLOCKED", "DIVERSION_INITIATED"]
 UTCDateTime = Annotated[datetime, AfterValidator(as_utc)]
@@ -27,10 +28,23 @@ class IncidentCreate(BaseModel):
     location: str = Field(min_length=1, max_length=255)
     latitude: float | None = Field(default=None, ge=-90, le=90)
     longitude: float | None = Field(default=None, ge=-180, le=180)
+    # GPS = the witness's phone position; PLACE = centre of the place they named.
+    location_source: LocationSource | None = None
+    location_accuracy_m: int | None = Field(default=None, ge=0, le=100_000)
     vehicles: list[str] = Field(default_factory=list)
     injury_reported: bool = False
     road_blocked: bool = False
     priority: Priority = "MEDIUM"
+
+    @model_validator(mode="after")
+    def location_source_needs_a_position(self) -> "IncidentCreate":
+        # A source or accuracy without coordinates means nothing; keep the record honest.
+        if self.latitude is None or self.longitude is None:
+            self.location_source = None
+            self.location_accuracy_m = None
+        elif self.location_source != "GPS":
+            self.location_accuracy_m = None
+        return self
 
     @field_validator("name")
     @classmethod
@@ -90,6 +104,8 @@ class IncidentOut(BaseModel):
     hospital_status: HospitalStatus
     traffic_status: TrafficStatus
     verification_status: VerificationStatus = "PENDING"
+    location_source: LocationSource | None = None
+    location_accuracy_m: int | None = None
     district: str | None = None
     created_at: UTCDateTime
     updated_at: UTCDateTime

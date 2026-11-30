@@ -168,3 +168,37 @@ def test_attended_incident_resolves_normally_and_rejected_cannot_resolve(client)
     rejected = report(client, injury=False, email="rej@example.com")["incident_id"]
     police_call(client, "POST", f"/api/incidents/{rejected}/reject", json={"reason": "DUPLICATE"})
     assert police_call(client, "POST", f"/api/incidents/{rejected}/resolve").status_code == 409
+
+
+def test_location_source_and_gps_accuracy_reach_police_and_hospital(client):
+    hospital = create_hospital(client)
+    _, hospital_headers = create_hospital_user(client, hospital["id"])
+    body = client.post("/api/incidents", json={
+        "name": "Witness", "phone": "+15555550123", "email": "gps@example.com", "transcript": "Crash",
+        "injury_reported": True, "location_source": "GPS", "location_accuracy_m": 14, **KAKKANAD,
+    })
+    assert body.status_code == 201, body.text
+    incident_id = body.json()["incident_id"]
+    seen = police_call(client, "GET", f"/api/incidents/{incident_id}").json()
+    assert (seen["location_source"], seen["location_accuracy_m"]) == ("GPS", 14)
+    at_hospital = client.get(f"/api/hospital/incidents/{incident_id}", headers=hospital_headers).json()
+    assert (at_hospital["location_source"], at_hospital["location_accuracy_m"]) == ("GPS", 14)
+
+
+def test_location_source_is_dropped_without_coordinates_and_accuracy_only_for_gps(client):
+    no_coords = client.post("/api/incidents", json={
+        "name": "Witness", "phone": "+15555550123", "email": "nopos@example.com", "location": "Near the old bridge",
+        "location_source": "GPS", "location_accuracy_m": 10,
+    }).json()["incident_id"]
+    seen = police_call(client, "GET", f"/api/incidents/{no_coords}").json()
+    assert seen["location_source"] is None and seen["location_accuracy_m"] is None
+    place = client.post("/api/incidents", json={
+        "name": "Witness", "phone": "+15555550123", "email": "place@example.com",
+        "location_source": "PLACE", "location_accuracy_m": 10, **KAKKANAD,
+    }).json()["incident_id"]
+    seen = police_call(client, "GET", f"/api/incidents/{place}").json()
+    assert seen["location_source"] == "PLACE" and seen["location_accuracy_m"] is None
+    bad = client.post("/api/incidents", json={
+        "name": "W", "phone": "+15555550123", "email": "bad@example.com", "location_source": "GUESS", **KAKKANAD,
+    })
+    assert bad.status_code == 422

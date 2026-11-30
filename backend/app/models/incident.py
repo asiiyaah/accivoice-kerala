@@ -2,7 +2,7 @@
 
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, JSON, String, Text
+from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, JSON, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -17,6 +17,10 @@ class Incident(Base):
     location: Mapped[str] = mapped_column(String(255))
     latitude: Mapped[float | None] = mapped_column(Float, nullable=True)
     longitude: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Where the pin came from: GPS from the witness's phone (with accuracy) or the centre of
+    # the place they named. Lets responders judge how exact the position is.
+    location_source: Mapped[str | None] = mapped_column(String(8), nullable=True)
+    location_accuracy_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
     vehicles: Mapped[list[str]] = mapped_column(JSON, default=list)
     injury_reported: Mapped[bool] = mapped_column(Boolean, default=False)
     road_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
