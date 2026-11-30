@@ -130,3 +130,23 @@ def test_witness_contact_is_police_only(client):
     assert "+15555550123" not in str(hospital_detail) and "private@example.com" not in str(hospital_detail)
     accepted = client.post(f"/api/hospital/incidents/{incident_id}/accept", headers=hospital_headers, json={}).json()
     assert accepted.get("witness") is None
+
+
+def test_ambulance_steps_must_follow_in_order_through_handover(client):
+    hospital = create_hospital(client)
+    _, headers = create_hospital_user(client, hospital["id"])
+    incident_id = report(client, injury=True, email="order@example.com")["incident_id"]
+    client.post(f"/api/hospital/incidents/{incident_id}/accept", headers=headers, json={})
+    step = lambda action: client.post(f"/api/hospital/incidents/{incident_id}/ambulance/{action}", headers=headers, json={})
+    # Can't skip ahead to the hospital handover.
+    assert step("at-hospital").status_code == 409
+    for action in ("request", "dispatch", "en-route", "arrived"):
+        assert step(action).status_code == 200
+    assert step("at-hospital").status_code == 409  # must be transporting first
+    assert step("transporting").json()["ambulance_status"] == "TRANSPORTING"
+    done = step("at-hospital").json()
+    assert done["ambulance_status"] == "AT_HOSPITAL"
+    token = tracking_token_from_mock_email(client)
+    guest = client.get(f"/api/incidents/{incident_id}/guest-tracking", headers={"X-Guest-Tracking-Token": token}).json()
+    messages = [e["message"] for e in guest["timeline"]]
+    assert "Patient is being taken to hospital" in messages and "Patient handed over at the hospital" in messages

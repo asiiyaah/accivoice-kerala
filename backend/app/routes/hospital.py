@@ -149,6 +149,8 @@ AMBULANCE_STEPS = {
     "dispatch": ({"REQUESTED"}, "DISPATCHED", "AMBULANCE_DISPATCHED"),
     "en-route": ({"DISPATCHED"}, "EN_ROUTE", "AMBULANCE_EN_ROUTE"),
     "arrived": ({"EN_ROUTE"}, "ARRIVED", "AMBULANCE_ARRIVED"),
+    "transporting": ({"ARRIVED"}, "TRANSPORTING", "AMBULANCE_TRANSPORTING"),
+    "at-hospital": ({"TRANSPORTING"}, "AT_HOSPITAL", "AMBULANCE_AT_HOSPITAL"),
 }
 
 

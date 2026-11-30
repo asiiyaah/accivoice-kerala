@@ -162,6 +162,8 @@ def test_hospital_incident_isolation_acceptance_and_ambulance_progress(client):
         ("dispatch", "DISPATCHED", "AMBULANCE_DISPATCHED"),
         ("en-route", "EN_ROUTE", "AMBULANCE_EN_ROUTE"),
         ("arrived", "ARRIVED", "AMBULANCE_ARRIVED"),
+        ("transporting", "TRANSPORTING", "AMBULANCE_TRANSPORTING"),
+        ("at-hospital", "AT_HOSPITAL", "AMBULANCE_AT_HOSPITAL"),
     ]
     for action, expected_status, event_name in steps:
         result = client.post(
@@ -176,7 +178,7 @@ def test_hospital_incident_isolation_acceptance_and_ambulance_progress(client):
     with client.testing_session_factory() as db:
         events = db.query(IncidentEvent).filter_by(incident_id=incident_id).all()
         hospital_events = [event for event in events if event.actor_role == "HOSPITAL"]
-        assert len(hospital_events) == 5
+        assert len(hospital_events) == 7
         assert all(event.actor_id is not None for event in hospital_events)
 
     reporter_progress = client.get(
@@ -184,7 +186,7 @@ def test_hospital_incident_isolation_acceptance_and_ambulance_progress(client):
     ).json()
     assert reporter_progress["hospital"] == assignment
     assert reporter_progress["hospital_status"] == "ACCEPTED"
-    assert reporter_progress["ambulance_status"] == "ARRIVED"
+    assert reporter_progress["ambulance_status"] == "AT_HOSPITAL"
     assert "transcript" not in reporter_progress
     assert all("message" not in event for event in reporter_progress["timeline"])
     assert all("private internal note" not in str(event) for event in reporter_progress["timeline"])

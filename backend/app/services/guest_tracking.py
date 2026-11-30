@@ -24,6 +24,8 @@ PUBLIC_TIMELINE_EVENTS = {
     "AMBULANCE_DISPATCHED": ("AMBULANCE_DISPATCHED", "Ambulance dispatched"),
     "AMBULANCE_EN_ROUTE": ("AMBULANCE_EN_ROUTE", "Ambulance is en route"),
     "AMBULANCE_ARRIVED": ("AMBULANCE_ARRIVED", "Ambulance arrived"),
+    "AMBULANCE_TRANSPORTING": ("AMBULANCE_TRANSPORTING", "Patient is being taken to hospital"),
+    "AMBULANCE_AT_HOSPITAL": ("AMBULANCE_AT_HOSPITAL", "Patient handed over at the hospital"),
     "AMBULANCE_STATUS_UPDATED": ("AMBULANCE_UPDATED", "Ambulance response status updated"),
     "HOSPITAL_ASSIGNED": ("HOSPITAL_ASSIGNED", "A hospital was assigned"),
     "HOSPITAL_NOTIFIED": ("HOSPITAL_NOTIFIED", "The assigned hospital was notified"),

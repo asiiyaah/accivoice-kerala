@@ -8,7 +8,8 @@ from app.time_utils import as_utc
 Priority = Literal["LOW", "MEDIUM", "HIGH", "CRITICAL"]
 IncidentStatus = Literal["REPORTED", "CONFIRMED", "RESPONDING", "RESOLVED"]
 PoliceStatus = Literal["PENDING", "DISPATCHED", "ARRIVED"]
-AmbulanceStatus = Literal["NOT_REQUIRED", "REQUESTED", "DISPATCHED", "EN_ROUTE", "ARRIVED"]
+# ARRIVED = at the scene; TRANSPORTING = patient on board to the hospital; AT_HOSPITAL = handed over.
+AmbulanceStatus = Literal["NOT_REQUIRED", "REQUESTED", "DISPATCHED", "EN_ROUTE", "ARRIVED", "TRANSPORTING", "AT_HOSPITAL"]
 HospitalStatus = Literal["PENDING", "NOT_REQUIRED", "NOTIFIED", "ACCEPTED", "DECLINED", "WITHDRAWN"]
 VerificationStatus = Literal["PENDING", "VERIFIED", "REJECTED"]
 RejectReason = Literal["FALSE_REPORT", "DUPLICATE", "OTHER"]
