@@ -24,6 +24,20 @@ def _supabase_project_url() -> str:
     return url.rstrip("/")
 
 
+def _supabase_admin_headers() -> dict[str, str]:
+    """Build headers for Supabase legacy service-role or current secret keys."""
+    key = settings.supabase_service_role_key
+    if not key:
+        raise ValueError("Supabase service key is not configured")
+    headers = {"apikey": key}
+    # Current sb_secret keys are API keys, not JWTs; sending one as a bearer
+    # token makes Supabase Auth reject the request. Legacy service_role keys
+    # are JWTs and remain the Authorization bearer for the Admin API.
+    if not key.startswith("sb_secret_"):
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
+
+
 @lru_cache(maxsize=4)
 def _jwks_client(url: str) -> PyJWKClient:
     return PyJWKClient(f"{url.rstrip('/')}/auth/v1/.well-known/jwks.json", cache_keys=True)
@@ -80,8 +94,7 @@ def create_supabase_auth_user(email: str, password: str, name: str) -> dict:
         data=body,
         headers={
             "Content-Type": "application/json",
-            "apikey": settings.supabase_service_role_key,
-            "Authorization": f"Bearer {settings.supabase_service_role_key}",
+            **_supabase_admin_headers(),
         },
         method="POST",
     )
@@ -109,8 +122,7 @@ def update_supabase_auth_user(auth_user_id: str, **values: object) -> None:
         data=body,
         headers={
             "Content-Type": "application/json",
-            "apikey": settings.supabase_service_role_key,
-            "Authorization": f"Bearer {settings.supabase_service_role_key}",
+            **_supabase_admin_headers(),
         },
         method="PUT",
     )
@@ -141,10 +153,7 @@ def find_confirmed_supabase_user(email: str) -> dict | None:
         query = urlencode({"page": page, "per_page": per_page})
         request = Request(
             f"{project_url}/auth/v1/admin/users?{query}",
-            headers={
-                "apikey": settings.supabase_service_role_key,
-                "Authorization": f"Bearer {settings.supabase_service_role_key}",
-            },
+            headers=_supabase_admin_headers(),
             method="GET",
         )
         try:
