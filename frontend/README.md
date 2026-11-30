@@ -145,7 +145,7 @@ All calls go through `lib/api.ts` (incidents), `lib/auth.tsx` (sign-in) and
   role's JWT automatically — pages never handle tokens.
 - `401` signs that role out (expired token); `403` "inactive" (deactivated by an admin)
   does the same. Other roles stay signed in.
-- Live passwords: 8+ characters for reporters, 12+ for hospital staff (backend rules).
+- Live passwords: 8+ characters for reporters, 6+ for police/hospital/admin staff.
 
 ### What the witness sees
 
