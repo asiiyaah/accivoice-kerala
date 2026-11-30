@@ -63,13 +63,17 @@ Transcript captured in AcciVoice input
       ↓
 Extract structured accident information
       ↓
-Witness reviews, corrects, and confirms
+Witness reviews, corrects, and confirms (contact details by one spoken sentence)
       ↓
-Incident created & nearest active hospital assigned
+Incident reaches the police first (with GPS position & witness call-back)
+  · injury reported → nearest hospital is pre-alerted at once
       ↓
-Coordinate Police, Hospital, Ambulance & Traffic responses
+Police verify (or reject a false/duplicate report), then coordinate
+Police, Hospital, Ambulance & Traffic responses
       ↓
-Track live operational progress & timeline
+Ambulance takes the patient to hospital and hands over
+      ↓
+Police close the incident; witness tracks every step
 ```
 
 AcciVoice converts an unstructured spoken witness description into a verified incident record that powers separate, role-scoped workflows for citizens, the police control room, hospital desks, and administrators.
@@ -82,7 +86,12 @@ AcciVoice converts an unstructured spoken witness description into a verified in
 - **Voice-first reporting flow:** Guided 4-step mobile-first flow (`/report` → `/report/listening` → `/report/review` → `/report/details` → `/report/submitted`).
 - **Multilingual support:** Witness UI toggles between English and Malayalam (`മലയാളം`), and transcript analysis handles English, Malayalam script, and Manglish (transliterated Malayalam).
 - **Transcript review & correction:** Displays extracted location, vehicles, injury flag, road blockage, and priority while explicitly flagging missing or uncertain fields instead of guessing. Witnesses can refine details by voice or text before submission.
-- **Guest-first reporting:** Witnesses do not need an account to report. Contact details (`name`, `phone`, `email`) are captured after confirmation; device coordinates are optional.
+- **Guest-first reporting:** Witnesses do not need an account to report. Contact details (`name`, `phone`, `email`) are captured after confirmation.
+- **Contact details by voice:** A single **Say all your details** mic splits one sentence (e.g. *"My name is Athira, number 98470 01234, email athira at gmail dot com"*) into name, mobile and email. Understands English, Manglish, Malayalam and Hindi name phrases, fills only what was clearly said, and never guesses. A whole sentence dictated with Wispr Flow into any field is split the same way.
+- **Exact location, automatically:** The witness's position is requested (one browser prompt, never blocking) as soon as they start speaking, with its GPS accuracy. A position older than 5 minutes is never reused for a new report; without GPS the pin falls back to the centre of the place they named.
+- **Wispr Flow guidance:** The speaking screen shows a card explaining how to dictate with Wispr Flow (hold Fn on Mac, Ctrl + Win or Caps Lock on Windows). Browsers without speech recognition show a greyed mic with an explanation instead of hiding it.
+- **Installable app (PWA):** "Add to Home Screen" on phones, with shortcuts for Report, Police and Hospital.
+- **Responder sign-in from the home page:** A footer links Police, Hospital and Admin to their own sign-in; reporting stays the home page's only main action.
 - **Live incident tracking:**
   - **Guest tracking** (`/track/{incident_id}#token=...`) via an emailed, incident-scoped bearer link.
   - **Account-linked tracking** (`/incidents/{incident_id}` and `/reporter`) for signed-in reporters or guests who later claim their report via a one-time claim link (`/create-account#claim_token=...`).
@@ -92,14 +101,19 @@ AcciVoice converts an unstructured spoken witness description into a verified in
 - **Operations overview** (`/control`): Live metrics (active incidents, high/critical count, awaiting police, simulated ambulances free, resolved today), new-incident alert banner, live map, and chronological incident feed.
 - **Filterable incident board** (`/control/incidents`): Filter by status (`Active`, `Resolved`, `All`), priority (`CRITICAL`, `HIGH`, `MEDIUM`, `LOW`), Kerala district, or search by location/ID.
 - **Incident command view** (`/control/incidents/{id}`): Displays priority, extracted facts, witness transcript, coordinates, nearby simulated police station distance/ETA, response coordination tabs, and full timeline.
-- **Dispatch & arrival workflow:** Transition police response through `PENDING` → `DISPATCHED` → `ARRIVED` and mark incidents `RESOLVED`.
+- **Police-first verification:** Every report arrives **Unverified**. Police **Verify** it or **Reject** it (false report, duplicate or other, with a note); rejecting closes it and withdraws any hospital pre-alert. Dispatching officers also verifies a report. The sidebar counts reports awaiting verification.
+- **Witness call-back:** Police (only) see the witness's name and phone with a **Call** button, so they can confirm the report before verifying. Hospitals and admins never receive it.
+- **Location card with directions:** Shows whether the pin is **GPS from the witness's phone (± metres)** or **approximate (centre of the named place)**, plus a **Directions** button (Google Maps).
+- **Request nearest hospital:** For a report without injury that turns out to need medical help.
+- **Dispatch & arrival workflow:** Transition police response through `PENDING` → `DISPATCHED` → `ARRIVED`.
+- **Closing checklist:** "Before closing" lists what is still open (police on scene, patient handed over, traffic normal); when everything is done a **Ready to close** banner offers **Resolve incident**. Police attendance is only required for injury accidents, blocked roads, or once officers were dispatched — a minor accident (no injury, road clear) can be closed after verification and is recorded as *closed without police attendance*.
 - **Officer voice updates:** Speak or type operational updates (e.g., *"Police team has reached the location. Traffic is being diverted."*) with a confirmation preview before applying police and traffic status changes.
 
 ### Hospital & Ambulance
 - **Hospital-isolated desk** (`/hospital`): Displays only incidents assigned to the signed-in hospital, grouped into *Awaiting your decision*, *Accepted — ambulance & arrival*, and *Closed & declined*.
-- **Automatic nearest-hospital assignment:** On incident creation with coordinates, the backend computes approximate straight-line Haversine distance to assign and notify the nearest active hospital.
+- **Injury pre-alert:** When the witness reports an injury (and the position is known), the nearest active hospital (straight-line Haversine distance) is notified immediately, marked **Unverified — police checking**, so it can get ready while police verify. Reports without injury contact no hospital unless police request one. If police reject the report, the hospital sees **Withdrawn by police**.
 - **Accept / decline with automatic reassignment:** Accepting enables ambulance coordination; declining records the decision and automatically reassigns the incident to the next nearest active eligible hospital (returning `hospital_status` to `PENDING` if none remain).
-- **Simulated ambulance workflow:** Progresses strictly through `REQUESTED` → `DISPATCHED` → `EN_ROUTE` → `ARRIVED`, selecting from nearby simulated ambulance units with approximate distance and ETA.
+- **Ambulance workflow to the handover:** The hospital makes two decisions — **request** an ambulance, then **dispatch** a nearby simulated unit (with distance and ETA). The journey then runs strictly through `EN_ROUTE` → `ARRIVED` (at the scene) → `TRANSPORTING` (patient on board) → `AT_HOSPITAL` (handed over). In demo mode the crew's updates arrive automatically; in live mode the hospital marks each step and steps cannot be skipped. The desk shows *get the emergency team ready* while the patient travels and *Patient received* at the end.
 
 ### Traffic
 - **Road blockage visibility:** Witness reports flagging `road_blocked` surface directly in the incident feed, command view, and traffic tab.
@@ -137,7 +151,7 @@ Witness review, voice/text correction & confirmation
 
 ### Speech-to-Text Input & Fallbacks
 1. **Wispr Flow (Primary):** The `/report/listening` screen automatically focuses the transcript `<textarea>` (and `/report/review` focuses the correction box when editing) so Wispr Flow dictation lands directly in the field.
-2. **Browser Web Speech API (Fallback):** `frontend/components/VoiceButton.tsx` provides a microphone button backed by `SpeechRecognition` / `webkitSpeechRecognition` (supporting `ml-IN` and `en-IN`) for devices without Wispr Flow.
+2. **Browser Web Speech API (Fallback):** `frontend/components/VoiceButton.tsx` provides a microphone button backed by `SpeechRecognition` / `webkitSpeechRecognition` (supporting `ml-IN` and `en-IN`) for devices without Wispr Flow. A floating card on `/report/listening` tells witnesses how to use Wispr Flow before they speak; in browsers without speech recognition (e.g. Firefox) the mic is shown greyed out with an explanation.
 3. **Manual Text Input (Fallback):** Witnesses or evaluators can type or paste transcripts directly into the input field if microphone access is unavailable.
 
 ### Transcript Analysis (`POST /api/analyze`)
@@ -163,11 +177,13 @@ Witness review, voice/text correction & confirmation
 3. **Transcript analysis:** `POST /api/analyze` extracts structured fields, language label, priority, and any missing/uncertain flags.
 4. **Review & confirmation:** On `/report/review`, the witness verifies the structured summary or applies voice/text corrections.
 5. **Reporter details & incident creation:** On `/report/details`, the witness enters contact info (`name`, `phone`, `email`) and submits `POST /api/incidents`, generating an ID (`ACC-1001`, etc.) and deriving the administrative Kerala district from coordinates.
-6. **Automatic hospital assignment:** When coordinates are present, the backend assigns the nearest active hospital (`HOSPITAL_ASSIGNED`, `HOSPITAL_NOTIFIED`) and sends confirmation/assignment emails (mocked in memory by default, or via SMTP).
-7. **Police & traffic response:** Police view the alert in `/control`, dispatch units (`DISPATCHED` → `ARRIVED`), manage traffic diversions (`DIVERSION_INITIATED` → `NORMAL`), or issue officer voice updates.
-8. **Hospital & ambulance response:** The assigned hospital reviews the incident in `/hospital`, accepts (or declines for automatic reassignment), and progresses the ambulance through `REQUESTED` → `DISPATCHED` → `EN_ROUTE` → `ARRIVED`.
-9. **Citizen tracking:** The witness tracks live operational statuses and timeline events via `/track/{id}#token=...` (guest) or `/incidents/{id}` (signed-in/claimed).
-10. **Resolution:** Police mark the incident `RESOLVED` once response operations conclude.
+6. **Police first:** The report reaches `/control` as **Unverified** (`verification_status = PENDING`), with the witness's name/phone (police only) and the location source (GPS ± metres, or approximate).
+7. **Injury pre-alert:** If an injury was reported and the position is known, the backend immediately notifies the nearest active hospital (`HOSPITAL_ASSIGNED`, `HOSPITAL_NOTIFIED`) and sends the assignment email (mocked by default, or SMTP). Without injury, no hospital is contacted.
+8. **Verification:** Police call the witness back if needed, then **Verify** (or **Reject** a false/duplicate report, which withdraws any hospital pre-alert). Dispatching officers or requesting a hospital also verifies the report.
+9. **Police & traffic response:** Police dispatch units (`DISPATCHED` → `ARRIVED`), manage traffic diversions (`DIVERSION_INITIATED` → `NORMAL`), or issue officer voice updates.
+10. **Hospital & ambulance response:** The assigned hospital accepts (or declines for automatic reassignment), requests and dispatches an ambulance, which runs `EN_ROUTE` → `ARRIVED` → `TRANSPORTING` → `AT_HOSPITAL` (patient handed over).
+11. **Citizen tracking:** The witness sees *Police are checking your report*, then live statuses — *On the way to {hospital}*, *The injured person is at {hospital}* — via `/track/{id}#token=...` (guest) or `/incidents/{id}` (signed-in/claimed), in English or Malayalam.
+12. **Closing:** When every responder is done the control room sees **Ready to close** and marks the incident `RESOLVED`; the witness sees *Incident closed — thank you for reporting*. Minor accidents can be closed after verification without sending officers.
 
 ---
 
@@ -262,15 +278,18 @@ Core fields defined in `backend/app/models/incident.py` and `backend/app/schemas
 | `id` | `string` (e.g., `ACC-1001`) | Reserved atomically from PostgreSQL `incident_id_seq` |
 | `transcript` | `text` | Original witness speech transcript (and appended corrections) |
 | `location` | `string` | Human-readable accident location label |
-| `latitude`, `longitude` | `float \| null` | Optional coordinates from device or known place lookup |
+| `latitude`, `longitude` | `float \| null` | Optional coordinates from device GPS or known place lookup |
+| `location_source` | `GPS \| PLACE \| null` | Where the pin came from: the witness's phone, or the centre of the named place |
+| `location_accuracy_m` | `int \| null` | GPS accuracy radius in metres (GPS only) |
 | `vehicles` | `list[str]` (JSON) | Involved vehicles (e.g., `["bike", "car"]`) |
 | `injury_reported` | `boolean` | Whether injury was reported |
 | `road_blocked` | `boolean` | Whether road blockage was reported |
 | `priority` | `LOW \| MEDIUM \| HIGH \| CRITICAL` | Reported urgency level |
 | `status` | `REPORTED \| CONFIRMED \| RESPONDING \| RESOLVED` | Overall incident lifecycle status |
+| `verification_status` | `PENDING \| VERIFIED \| REJECTED` | Police-first check of every report (reports before migration 0004 are `VERIFIED`) |
 | `police_status` | `PENDING \| DISPATCHED \| ARRIVED` | Police response state |
-| `hospital_status` | `PENDING \| NOT_REQUIRED \| NOTIFIED \| ACCEPTED \| DECLINED` | Hospital coordination state |
-| `ambulance_status` | `NOT_REQUIRED \| REQUESTED \| DISPATCHED \| EN_ROUTE \| ARRIVED` | Ambulance workflow state |
+| `hospital_status` | `PENDING \| NOT_REQUIRED \| NOTIFIED \| ACCEPTED \| DECLINED \| WITHDRAWN` | Hospital coordination state (`WITHDRAWN` when police reject the report) |
+| `ambulance_status` | `NOT_REQUIRED \| REQUESTED \| DISPATCHED \| EN_ROUTE \| ARRIVED \| TRANSPORTING \| AT_HOSPITAL` | Ambulance workflow state (`ARRIVED` = at the scene; `AT_HOSPITAL` = patient handed over) |
 | `traffic_status` | `NORMAL \| BLOCKED \| DIVERSION_INITIATED` | Traffic response state (frontend shows `NOT_REQUIRED` when untouched & no blockage) |
 | `hospital_id` | `int \| null` | Foreign key to assigned `hospitals.id` |
 | `district` | `string \| null` | Kerala district code (e.g., `EKM`, `KKD`) derived from coordinates for admin/filtering only |
@@ -293,25 +312,34 @@ RESPONDING   (triggered automatically when police move off PENDING)
 RESOLVED     (set by Police via POST /api/incidents/{id}/resolve)
 ```
 
+### Police Verification *(every report)*
+```text
+PENDING  ──→  VERIFIED   (Verify, or any police response action / hospital request)
+   └──────→  REJECTED   (false report / duplicate / other — closes the report, withdraws any hospital pre-alert)
+```
+
 ### Police Response
 ```text
 PENDING  ──→  DISPATCHED  ──→  ARRIVED
 ```
+*(Officers are only required on scene before closing for injury accidents, blocked roads, or once dispatched; a minor accident can be resolved after verification and is recorded as "closed without police attendance".)*
 
 ### Hospital Coordination
 ```text
-PENDING / NOT_REQUIRED
-    ↓  (automatic nearest active hospital lookup on creation)
+NOT_REQUIRED   (no injury reported — police can request a hospital)
+    ↓  (injury reported → nearest active hospital pre-alerted on creation, while police verify)
 NOTIFIED
     ├──→ ACCEPTED   (enables hospital ambulance workflow)
-    └──→ DECLINED   (auto-reassigns to next nearest active hospital, or returns to PENDING)
+    ├──→ DECLINED   (auto-reassigns to next nearest active hospital, or returns to PENDING)
+    └──→ WITHDRAWN  (police rejected the report)
 ```
 
 ### Ambulance Response *(managed by the assigned hospital after acceptance)*
 ```text
 NOT_REQUIRED
     ↓
-REQUESTED  ──→  DISPATCHED  ──→  EN_ROUTE  ──→  ARRIVED
+REQUESTED  ──→  DISPATCHED  ──→  EN_ROUTE  ──→  ARRIVED  ──→  TRANSPORTING  ──→  AT_HOSPITAL
+                                               (at scene)    (patient on board)  (handed over)
 ```
 
 ### Traffic Response *(managed by Police)*
@@ -330,6 +358,7 @@ NORMAL / BLOCKED  ──→  DIVERSION_INITIATED  ──→  NORMAL
 - **Map Markers:**
   - **Incidents:** Color-coded by priority (`CRITICAL` purple, `HIGH` red, `MEDIUM` amber, `LOW` gray, `RESOLVED` muted gray) with a pulsing animation on active incidents.
   - **Emergency Facilities:** Displays nearby hospitals (`H`), ambulance bases (`A`), and police stations (`P`) from `/api/facilities/nearby` (`backend/data/emergency_facilities.json`) in live mode or `frontend/lib/geo.ts` in mock mode.
+- **Location source & accuracy:** Each incident records whether its pin is **GPS** from the witness's phone (with accuracy in metres) or **PLACE** (centre of the named location). Police and hospitals see this on a location card with a **Directions** link to Google Maps. GPS is where the witness's phone was when reporting, so their spoken landmarks are shown alongside.
 - **Distance Calculations:** Hospital assignment and nearby facility sorting use straight-line Haversine distance, not live road-routing ETA.
 
 ---
@@ -389,29 +418,32 @@ Once `docker compose up --build` is running and `http://localhost:3000` is open 
 5. Verify the transcript appears in the box and click **Done speaking**.
 6. On `/report/review`, inspect the extracted location, vehicles, injury status, road blockage, and priority (`HIGH`). Optionally tap **Correct** to test voice/text correction.
 7. Click **Looks right**, enter reporter details (name, phone, email) on `/report/details`, and submit.
-8. Note the assigned incident ID (e.g., `ACC-1024`) on `/report/submitted`, then open **View summary / Track** (`/incidents/{id}`) to see live operational statuses and the timeline.
+   - Contact details can be spoken in one go with **Say all your details** (e.g. *"My name is Athira, number 98470 01234, email athira at gmail dot com"*).
+8. Note the assigned incident ID (e.g., `ACC-1024`) on `/report/submitted`, then open **View summary / Track** (`/incidents/{id}`): it shows *Police are checking your report* until police verify.
+   - More tested example reports: see [DEMO.md](DEMO.md) (Vyttila, Aluva, Palarivattom, Kalamassery — English, Manglish and Malayalam).
 
 ### 2. Police Control Room (`/control/login` → `/control`)
 1. Sign in at `http://localhost:3000/control/login` using the mock police demo account (`police@demo.in` / `demo1234`, or use the one-click fill button).
 2. View the live map, incident feed, and the newly submitted incident.
-3. Open an incident (`/control/incidents/{id}`), inspect priority, location, transcript, and coordinates.
-4. Under **Response coordination → Police**, click **Dispatch police** (`PENDING` → `DISPATCHED`), then **Mark arrived at scene** (`DISPATCHED` → `ARRIVED`).
-5. Test **Officer voice update** by speaking or typing *"Police team has reached the location. Traffic is being diverted."*, clicking **Check update**, and confirming.
-6. Verify the timeline updates and optionally click **Resolve incident** (`RESOLVED`).
+3. Open the new incident (`/control/incidents/{id}`). It is **Unverified**: note the witness's name/phone with **Call**, and the location card (GPS ± metres or approximate, with **Directions**).
+4. Click **Verify report** (or **Reject…** → *False report / Duplicate / Other* to see a closed report and a withdrawn hospital pre-alert).
+5. Under **Response coordination → Police**, click **Dispatch police** (`PENDING` → `DISPATCHED`), then **Mark arrived at scene** (`DISPATCHED` → `ARRIVED`). For a no-injury report, the **Hospital** tab offers **Request nearest hospital**.
+6. Test **Officer voice update** by speaking or typing *"Police team has reached the location. Traffic is being diverted."*, clicking **Check update**, and confirming.
+7. Watch **Before closing** list what is left; when everything is done, **Ready to close** appears — click **Resolve incident**. A minor report (no injury, road clear) shows *Ready to close — minor, no attendance needed* right after verification.
 
 ### 3. Hospital Desk (`/hospital/login` → `/hospital`)
-1. Sign in at `http://localhost:3000/hospital/login` using the mock hospital account (`hospital@demo.in` / `demo1234` for City Hospital).
-2. Open an incident under **Awaiting your decision** (`NOTIFIED`).
+1. Sign in at `http://localhost:3000/hospital/login` with the account of the hospital the incident was assigned to (the nearest one — see the table under *Demo Accounts & Roles*; e.g. a Vyttila report usually goes to **General Hospital**, `general.hospital@demo.in`).
+2. Open an incident under **Awaiting your decision** (`NOTIFIED`); an unverified injury report shows the *pre-alert — police are still verifying* banner.
 3. Test **Accept incident** (`ACCEPTED`) or **Decline** (`DECLINED`).
 
 ### 4. Ambulance Workflow (inside `/hospital/incidents/{id}`)
 After accepting an incident, step through the enforced ambulance sequence:
 ```text
-REQUESTED  →  DISPATCHED  →  EN_ROUTE  →  ARRIVED
+REQUESTED  →  DISPATCHED  →  EN_ROUTE  →  ARRIVED  →  TRANSPORTING  →  AT_HOSPITAL
 ```
-1. Click **Request ambulance** (`REQUESTED`).
+1. Click **1 · Request ambulance** (`REQUESTED`).
 2. Select a nearby simulated ambulance unit and click **Dispatch** (`DISPATCHED`).
-3. Click **Mark en route** (`EN_ROUTE`), then **Mark arrived at scene** (`ARRIVED`).
+3. In demo mode, watch the crew's updates arrive by themselves (about 70 seconds in total): en route → at the scene → patient on board → handed over, ending in **Patient received**. Manual buttons (e.g. **Mark patient on board now**) skip the wait.
 
 ### 5. Traffic Workflow (inside `/control/incidents/{id}`)
 1. Open an incident with `road_blocked = true` (e.g., `ACC-1023`, `ACC-1022`, or your newly reported incident).
@@ -434,11 +466,12 @@ Pre-seeded in `frontend/lib/auth.tsx` for local evaluation (mock mode only; pass
 |---|---|---|---|
 | **Police / Control Room** | `police@demo.in` | `/control/login` | All incidents, live map, police & traffic dispatch, officer voice updates, resolution |
 | **Hospital Desk (City Hospital)** | `hospital@demo.in` | `/hospital/login` | Incidents assigned to City Hospital; accept/decline and ambulance workflow |
+| **Hospital Desk (General Hospital, Kochi)** | `general.hospital@demo.in` | `/hospital/login` | Same, for General Hospital |
 | **State Admin** | `admin@demo.in` | `/login` | All 14 districts, hospitals, hospital staff, police officers, district admins, audit log |
 | **District Admin (Ernakulam)** | `ekm.admin@demo.in` | `/login` | Ernakulam (`EKM`) hospitals, staff, incidents (read-only), and district audit log |
 | **Citizen / Witness** | *No account required* | `/` | Guest-first reporting and local/claimed tracking |
 
-*(Additional mock hospital desk accounts are seeded in `frontend/lib/auth.tsx` for `General Hospital`, `Medical College Hospital`, `District Hospital`, `Thrissur Medical College Hospital`, `Kozhikode Medical College Hospital`, `Thiruvananthapuram Medical College`, and `Kollam District Hospital` with password `demo1234`.)*
+*(Each demo hospital has its own desk account, password `demo1234`: `mch.kochi@demo.in` (Medical College Hospital), `aluva.dh@demo.in` (District Hospital, Aluva), `thrissur.mch@demo.in`, `kozhikode.mch@demo.in`, `tvm.mch@demo.in`, `kollam.dh@demo.in`. A report goes to the nearest active hospital. From the home page, the **Police · Hospital · Admin** footer opens each sign-in.)*
 
 ### Live / Authenticated Mode (`NEXT_PUBLIC_USE_MOCK=false`)
 - **No fixed credentials exist in source control.**
@@ -475,6 +508,8 @@ NEXT_PUBLIC_MOCK_ANALYZE=          # Optional; defaults to NEXT_PUBLIC_USE_MOCK
 ```
 
 > **Important:** `NEXT_PUBLIC_*` variables are embedded in the browser bundle at build time and are public. Keep `DATABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_JWT_SECRET`, and `SMTP_PASSWORD` strictly backend-only. Never commit `.env` or `frontend/.env.local`.
+
+> **After pulling:** run `alembic upgrade head` once against the shared database whenever a new migration arrives (currently up to `0005_incident_location_source`). The API refuses to start until the database is at the newest revision.
 
 ### Running the Live Docker Profile
 ```bash
@@ -535,8 +570,8 @@ npm run dev
 ### Incidents & Tracking
 | Method | Endpoint | Access | Purpose |
 |---|---|---|---|
-| `POST` | `/api/incidents` | Public / `REPORTER` | Create a confirmed incident and trigger nearest-hospital lookup |
-| `GET` | `/api/incidents` | `POLICE`, `ADMIN`, `DISTRICT_ADMIN` | List incidents (supports `?status=`, `?priority=`, `?district=`) |
+| `POST` | `/api/incidents` | Public / `REPORTER` | Create a confirmed incident (optional `location_source`, `location_accuracy_m`); pre-alerts the nearest hospital only when an injury is reported |
+| `GET` | `/api/incidents` | `POLICE`, `ADMIN`, `DISTRICT_ADMIN` | List incidents (supports `?status=`, `?priority=`, `?district=`); police responses include the witness's name/phone (`witness`) |
 | `GET` | `/api/incidents/{incident_id}` | `POLICE`, `ADMIN`, `DISTRICT_ADMIN`, or claiming `REPORTER` | Full responder details or safe reporter progress |
 | `GET` | `/api/incidents/{incident_id}/guest-tracking` | Public (`X-Guest-Tracking-Token`) | Guest operational status and safe timeline whitelist |
 | `GET` | `/api/me/incidents` | `REPORTER` | List incidents linked to/claimed by the signed-in reporter |
@@ -549,7 +584,10 @@ npm run dev
 | `POST` | `/api/incidents/{incident_id}/traffic` | `POLICE` | Update `traffic_status` (`NORMAL`, `BLOCKED`, `DIVERSION_INITIATED`) |
 | `PATCH` | `/api/incidents/{incident_id}/response` | `POLICE` | Update police and/or traffic statuses together (rejects hospital/ambulance fields with HTTP 403) |
 | `POST` | `/api/incidents/{incident_id}/voice-update` | `POLICE` | Apply officer voice update for police/traffic statuses and log transcript |
-| `POST` | `/api/incidents/{incident_id}/resolve` | `POLICE` | Mark incident status as `RESOLVED` |
+| `POST` | `/api/incidents/{incident_id}/verify` | `POLICE` | Verify a report (`verification_status` → `VERIFIED`) |
+| `POST` | `/api/incidents/{incident_id}/reject` | `POLICE` | Reject a pending report (`reason`: `FALSE_REPORT`, `DUPLICATE`, `OTHER`; optional `note`) — closes it and withdraws any hospital pre-alert |
+| `POST` | `/api/incidents/{incident_id}/request-hospital` | `POLICE` | Assign and notify the nearest active hospital (no-injury reports) |
+| `POST` | `/api/incidents/{incident_id}/resolve` | `POLICE` | Mark incident `RESOLVED` (recorded as *closed without police attendance* when no officers were dispatched; rejected reports return `409`) |
 | `POST` | `/api/incidents/{incident_id}/ambulance` | `POLICE` | Disabled for police (returns HTTP `403`; managed by assigned hospital) |
 | `POST` | `/api/incidents/{incident_id}/hospital` | `POLICE` | Disabled for police (returns HTTP `403`; managed by assigned hospital) |
 
@@ -560,7 +598,7 @@ npm run dev
 | `GET` | `/api/hospital/incidents/{incident_id}` | `HOSPITAL` | Read one incident assigned to the user's hospital |
 | `POST` | `/api/hospital/incidents/{incident_id}/accept` | `HOSPITAL` | Accept assigned incident (`NOTIFIED` → `ACCEPTED`) |
 | `POST` | `/api/hospital/incidents/{incident_id}/decline` | `HOSPITAL` | Decline assigned incident and auto-reassign to next nearest active hospital |
-| `POST` | `/api/hospital/incidents/{incident_id}/ambulance/{action}` | `HOSPITAL` | Progress ambulance (`request`, `dispatch`, `en-route`, `arrived`) |
+| `POST` | `/api/hospital/incidents/{incident_id}/ambulance/{action}` | `HOSPITAL` | Progress ambulance in order (`request`, `dispatch`, `en-route`, `arrived`, `transporting`, `at-hospital`) |
 
 ### Administration
 | Method | Endpoint | Access | Purpose |
@@ -599,8 +637,8 @@ accivoice-kerala/
 │   ├── data/
 │   │   └── emergency_facilities.json
 │   ├── migrations/
-│   │   └── versions/        # 0001_initial, 0002_supabase_auth_identity, 0003_district_admin_and_audit
-│   ├── tests/               # Pytest test suite (28 test files)
+│   │   └── versions/        # 0001_initial … 0003_district_admin_and_audit, 0004_police_verification, 0005_incident_location_source
+│   ├── tests/               # Pytest test suite (29 test files)
 │   ├── alembic.ini
 │   ├── Dockerfile
 │   └── requirements.txt
@@ -641,6 +679,7 @@ Verified security and privacy controls implemented in this prototype:
   - Reporters never see private patient medical records, diagnoses, treatment details, hospital internal notes, or staff identities.
 - **Credential & Token Hygiene:** Guest tracking tokens (30-day expiry) and one-time claim tokens (24h default expiry) are 256-bit random tokens stored only as SHA-256 hashes in PostgreSQL and passed to the browser in URL `#` fragments (so they are not sent in HTTP referrer/access logs) and transmitted via `X-Guest-Tracking-Token` headers.
 - **Hospital Data Minimization:** Hospital assignment alerts contain only incident ID, reported location, priority, and approximate distance—omitting reporter contact details and transcript.
+- **Witness Contact Is Police-Only:** The witness's name and phone are added only to responses for `POLICE` accounts (so the control room can call back to verify); hospital, admin and district-admin responses never include them (covered by tests).
 - **Audit Logging & Secret Hygiene:** Administrative actions record field diffs in `audit_log` with passwords masked as `"changed"`. Secrets are supplied via environment variables and ignored by `.gitignore`.
 
 *(Note: This is a hackathon prototype and is not certified for production emergency-service deployment or clinical/regulatory compliance.)*
@@ -650,7 +689,7 @@ Verified security and privacy controls implemented in this prototype:
 ## Testing
 
 ### Backend (`backend/tests/`)
-The backend test suite uses `pytest` with **133 collected test cases** across 28 test modules covering transcript extraction, priority rules, language detection, ASR noise normalization, structured corrections, Supabase JWT validation, role & district authorization, hospital assignment/decline reassignment, ambulance progression, guest tracking, claim tokens, audit logging, and PostgreSQL/Alembic schema migrations.
+The backend test suite uses `pytest` with **148 collected test cases** across 29 test modules covering transcript extraction, priority rules, language detection, ASR noise normalization, structured corrections, Supabase JWT validation, role & district authorization, police-first verification (verify/reject/request hospital, injury pre-alerts, witness contact visible to police only), hospital assignment/decline reassignment, ambulance progression through hospital handover, closing without police attendance, location source/accuracy, guest tracking, claim tokens, audit logging, and PostgreSQL/Alembic schema migrations.
 
 Run from `accivoice-kerala/backend`:
 

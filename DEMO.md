@@ -50,16 +50,21 @@ they are. AcciVoice lets a witness just *speak*, in Malayalam, Manglish or Engli
 1. ACC-1024 appears on the board and the map marked **Unverified**: every report reaches
    police first. Because an injury was reported, the nearest hospital (City Hospital) already
    got a **pre-alert**, so medical help doesn't wait.
-2. Open it and tap **Verify report** (a false or duplicate report would be **Rejected**, which
-   withdraws the hospital pre-alert). Then tap **Dispatch police**, and on the Traffic tab,
-   **Initiate diversion**.
+2. Point out the witness's name and phone with **Call** (police only) and the location card
+   (GPS ± metres, **Directions**). Tap **Verify report** (a false or duplicate report would be
+   **Rejected**, which withdraws the hospital pre-alert). Then tap **Dispatch police**, and on
+   the Traffic tab, **Initiate diversion**.
 3. Switch to the phone: "Police are checking your report" has changed, and each service and
    the timeline update on their own.
 
 **1:50 · Hospital takes the patient (30 s)** (hospital window)
 1. ACC-1024 is waiting. Tap **Accept incident**.
-2. **Request ambulance**, then **Dispatch** the nearest unit.
-3. The phone now shows the hospital as accepted and the ambulance as dispatched.
+2. **Request ambulance**, then **Dispatch** the nearest unit. The crew's updates now arrive by
+   themselves: at the scene → patient on board → handed over (**Patient received**).
+3. The phone follows along: *On the way to City Hospital*, then *The injured person is at City
+   Hospital*. In the control room, **Ready to close** appears once police are on scene and
+   traffic is normal — tap **Resolve incident**, and the phone shows *Incident closed — thank
+   you for reporting*.
 
 **2:20 · Who's allowed in (30 s)** (sign in as `admin@demo.in` at `/login`)
 1. **Police** tab: create an officer account. They must change the password the first
