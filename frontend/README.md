@@ -193,7 +193,7 @@ hospitals; signed-out visitors are sent to the right sign-in page.
   OpenStreetMap otherwise.
 - **Police accounts (pending):** there is no public police sign-up; admins create officers at
   `/admin/police`. This works in mock mode. Live mode needs `GET`/`POST /api/admin/police-users`
-  and `PATCH /api/admin/police-users/{id}` (name, email, password 12+, `is_active`), returning the
+  and `PATCH /api/admin/police-users/{id}` (name, email, password 6+, `is_active`), returning the
   same user shape as hospital staff. Until then the page says the server can't manage police
   accounts yet, and officers use the seeded police account.
 - Keep `VoiceButton.tsx`: it provides browser speech input with the existing
