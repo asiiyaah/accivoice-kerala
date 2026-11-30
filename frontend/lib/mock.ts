@@ -243,6 +243,8 @@ function seed(): Record<string, Incident> {
     // 1. Newly reported incident waiting for police (Edappally)
     make("ACC-1023", "Edappally Toll Junction", 4, {
       verification_status: "PENDING",
+      reporter_name: "Anjali Menon",
+      reporter_phone: "+919847000123",
       latitude: 10.0261,
       longitude: 76.3086,
       transcript: "Edappally toll junction-il car-um bike-um thammil idichu. Bike rider-kku kaalinu parikk und, traffic block aavunnu.",

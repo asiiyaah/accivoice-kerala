@@ -60,6 +60,10 @@ export default function VerificationPanel({
             )}{" "}
             Dispatching officers also verifies it.
           </p>
+          <p className="mt-2.5 flex flex-wrap items-center gap-2">
+            <span className="text-white/55">Call the witness to check:</span>
+            <WitnessContact incident={incident} />
+          </p>
         </div>
         {!rejecting && (
           <div className="flex shrink-0 gap-2">
@@ -126,6 +130,38 @@ export default function VerificationPanel({
         </div>
       )}
     </section>
+  );
+}
+
+/** The witness's name and phone for police (live: `witness`; demo mode: stored reporter fields). */
+export function witnessOf(incident: Incident): { name: string; phone?: string | null } | null {
+  if (incident.witness) return incident.witness;
+  if (incident.reporter_name || incident.reporter_phone)
+    return { name: incident.reporter_name ?? "Witness", phone: incident.reporter_phone };
+  return null;
+}
+
+const telHref = (phone: string) => `tel:${phone.replace(/[^\d+]/g, "")}`;
+
+/** "Athira · +91 98470 12345 [Call]" — tap to call the witness back. */
+export function WitnessContact({ incident, compact }: { incident: Incident; compact?: boolean }) {
+  const w = witnessOf(incident);
+  if (!w) return <span className="text-white/45">Not available</span>;
+  return (
+    <span className={`inline-flex flex-wrap items-center gap-x-2 gap-y-1 ${compact ? "" : "text-sm"}`}>
+      <b className="text-white">{w.name}</b>
+      {w.phone && (
+        <>
+          <span className="font-mono text-white/70">{w.phone}</span>
+          <a
+            href={telHref(w.phone)}
+            className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-xs font-bold text-night hover:bg-white/90"
+          >
+            <Icon name="phone" className="h-3.5 w-3.5" /> Call
+          </a>
+        </>
+      )}
+    </span>
   );
 }
 

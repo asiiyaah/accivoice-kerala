@@ -7,7 +7,7 @@ import Icon from "@/components/Icon";
 import VoiceButton from "@/components/VoiceButton";
 import LiveMap from "@/components/control/Map";
 import ResponsePanels from "@/components/control/ResponsePanels";
-import VerificationPanel, { VerificationChip } from "@/components/control/VerificationPanel";
+import VerificationPanel, { VerificationChip, WitnessContact } from "@/components/control/VerificationPanel";
 import { PageHeader, Panel, PriorityTag } from "@/components/control/ui";
 import { policeOnly, rejectReport, requestHospital, resolveIncident, updateResponse, verifyReport, voiceUpdate } from "@/lib/api";
 import { parseVoiceUpdate } from "@/lib/mock";
@@ -147,6 +147,12 @@ export default function CommandView() {
                   v={focus ? `${focus[0].toFixed(4)}, ${focus[1].toFixed(4)}` : "Unknown"}
                   mono
                 />
+                <div className="col-span-2 md:col-span-4">
+                  <dt className="text-[11px] text-white/45">Witness (police only — not shared with hospitals)</dt>
+                  <dd className="mt-1">
+                    <WitnessContact incident={incident} />
+                  </dd>
+                </div>
               </dl>
               {said.trim() && (
                 <figure className="mt-5 rounded-xl border border-night-line bg-night p-4">

@@ -104,6 +104,9 @@ export interface Incident {
   reporter_phone?: string | null;
   reporter_email?: string | null;
 
+  /** Who reported it — police only (for a call-back to verify); never sent to hospitals. */
+  witness?: { name: string; phone?: string | null } | null;
+
   /** Kerala district code where it happened (viewing/reporting only — never routing). */
   district?: string | null;
 
