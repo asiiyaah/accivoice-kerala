@@ -1,86 +1,112 @@
 # AcciVoice Kerala: 3-minute demo
 
-A script for presenting the whole system: a witness reports by voice, the control room
-and hospital respond, and the admin manages who can sign in.
+A script for presenting (or recording) the whole system: a witness reports by voice, police and
+the hospital respond by voice, and the incident is closed — with the witness informed throughout.
+
+**Live demo:** [accivoice-kerala-mu.vercel.app](https://accivoice-kerala-mu.vercel.app/) — runs
+in demo mode, no sign-up or keys. (Or locally: `docker compose up --build` → `http://localhost:3000`.)
 
 ## Before you start
 
-- Run the frontend in mock mode (`NEXT_PUBLIC_USE_MOCK=true` in `frontend/.env.local`),
-  then `cd frontend && rm -rf .next && npm run dev`. No backend is needed.
-- Use **Chrome**: it has the most reliable voice recognition.
-- Open three windows side by side:
-  1. **Phone view** (DevTools → device toolbar, e.g. iPhone 12): `http://localhost:3000`
-  2. **Control room**: `http://localhost:3000/control`
-  3. **Hospital desk**: `http://localhost:3000/hospital`
-- To reset the incidents, use **Reset demo data** at the bottom of the control room sidebar.
-  To reset everything, including accounts, run `localStorage.clear()` in the browser console and reload.
+- **Browser:** Chrome. On a laptop, zoom to 110–125% if you're recording.
+- **Voice:** [Wispr Flow](https://wisprflow.ai) on Mac or Windows (hold **Fn** on Mac, **Ctrl + Win**
+  or **Caps Lock** on Windows, and speak into the focused box). Without it, use the mic button or type.
+- **Fresh data:** in DevTools console run `localStorage.clear()` and reload. **Reset demo data**
+  at the bottom of the control room sidebar resets just the incidents.
+- **Open four tabs**, already signed in. Fastest: on the home page click **Demo ▾** and pick a role
+  — one click signs in and opens it.
+  1. **Witness** — phone-sized window (DevTools → device toolbar), home page
+  2. **Police** — Demo ▾ → *Police control room*
+  3. **Hospital** — Demo ▾ → *Hospital desk · General Hospital* (a Vyttila report goes there)
+  4. *(optional)* **Admin** — Demo ▾ → *State admin*
 
-### Demo sign-ins (mock mode only)
-
-From the home page, the **Police · Hospital · Admin** links at the bottom open each console's sign-in.
-
-All passwords are `demo1234`.
+### Demo sign-ins (demo mode only, all passwords `demo1234`)
 
 | Role | Email | Signs in at | Sees |
 |---|---|---|---|
-| Police / control room | `police@demo.in` | `/control/login` | All incidents, map, dispatch |
-| Hospital desk | `hospital@demo.in` | `/hospital/login` | Patients sent to City Hospital |
+| Police / control room | `police@demo.in` | `/control/login` | All incidents, map, verify, dispatch, voice commands |
+| Hospital — General Hospital (Kochi) | `general.hospital@demo.in` | `/hospital/login` | Patients sent to General Hospital |
+| Hospital — City Hospital (Kakkanad) | `hospital@demo.in` | `/hospital/login` | Patients sent to City Hospital |
 | State admin | `admin@demo.in` | `/login` | Hospitals, police and district admins, audit log, every district |
-| District admin (Ernakulam) | `ekm.admin@demo.in` | `/login` | Ernakulam hospitals and staff only |
+| District admin (Ernakulam) | `ekm.admin@demo.in` | `/login` | Ernakulam only |
 
-Witnesses do not need an account. They can report as a guest.
+Other hospitals: `mch.kochi@demo.in`, `aluva.dh@demo.in`, `thrissur.mch@demo.in`,
+`kozhikode.mch@demo.in`, `tvm.mch@demo.in`, `kollam.dh@demo.in`. A report goes to the
+**nearest** hospital. Witnesses don't need an account.
 
-## The script
+## The script (spoken lines in *italics*, ~400 words fits 3:00)
 
-**0:00 · The problem (15 s).**
-"When people see an accident they panic, don't know the number, or can't explain where
-they are. AcciVoice lets a witness just *speak*, in Malayalam, Manglish or English."
+**0:00–0:12 · The problem** *(witness home screen)*
+> *"Kerala sees around 48,000 road accidents a year. Witnesses panic, don't know who to call, and
+> typing a form in a hurry is the last thing they can do. AcciVoice lets them just speak."*
 
-**0:15 · Witness reports (60 s)** (phone window)
-1. Tap **മലയാളം** at the top to show the Malayalam interface, then switch back if you like.
-2. Tap the red **Report accident** button and allow the microphone.
-3. Say: *"Kakkanad junctioninte aduthu oru accident undayi. Bike-um car-um aanu.
-   Bike rider injured aanu. Road block aanu."*
-4. The review screen shows what the AI understood: location, vehicles, injury, road blocked and
-   **HIGH** priority. Point out that anything it is unsure of is flagged, never guessed.
-5. Confirm, add a name and phone number, and send. Note the incident number (**ACC-1024**) and open
-   **Track**.
+**0:12–0:55 · The witness reports by voice** *(witness tab)*
+1. Tap **മലയാളം** for a second — *"The whole witness app works in Malayalam or English"* — and back.
+2. Tap **Report accident**; the **Wispr Flow** card appears.
+   *"Wispr Flow is built in. I just hold my Wispr key and speak."*
+3. Hold Fn and say: **"Vyttila junction-il bus-um bike-um idichu. Bike rider injured aanu. Road block aanu."**
+4. **Done speaking** → review: *"It understood the place, vehicles, injury and blocked road, so
+   priority is high. Anything unclear is flagged, never guessed."*
+5. **Looks right** → **Say all your details** (or hold Fn):
+   **"My name is Athira, my number is 98470 01234, email athira at gmail dot com."**
+   *"Even contact details are one sentence."*
+6. **Submit** → **Track**: *"The witness sees: police are checking your report."*
 
-**1:15 · Control room responds (35 s)** (control window)
-1. ACC-1024 appears on the board and the map marked **Unverified**: every report reaches
-   police first. Because an injury was reported, the nearest hospital (City Hospital) already
-   got a **pre-alert**, so medical help doesn't wait.
-2. Point out the witness's name and phone with **Call** (police only) and the location card
-   (GPS ± metres, **Directions**). Tap **Verify report** (a false or duplicate report would be
-   **Rejected**, which withdraws the hospital pre-alert). Then tap **Dispatch police**, and on
-   the Traffic tab, **Initiate diversion**.
-3. Switch to the phone: "Police are checking your report" has changed, and each service and
-   the timeline update on their own.
+**0:55–1:35 · Police verify and act — by voice** *(police tab → open the new ACC-10xx)*
+> *"Every report reaches the police first. Because someone is injured, the nearest hospital is
+> already pre-alerted — help never waits for paperwork."*
+1. Point at **Call** (the witness's number, police only) and the location card —
+   GPS ± metres or *approximate* — with **Directions**.
+2. Click the **Voice commands** box, hold Fn: **"Verify report, dispatch police and start diversion."**
+3. **Check update** (preview) → **Confirm**.
+   *"One sentence, three actions — and nothing changes until the officer confirms."*
 
-**1:50 · Hospital takes the patient (30 s)** (hospital window)
-1. ACC-1024 is waiting. Tap **Accept incident**.
-2. **Request ambulance**, then **Dispatch** the nearest unit. The crew's updates now arrive by
-   themselves: at the scene → patient on board → handed over (**Patient received**).
-3. The phone follows along: *On the way to City Hospital*, then *The injured person is at City
-   Hospital*. In the control room, **Ready to close** appears once police are on scene and
-   traffic is normal — tap **Resolve incident**, and the phone shows *Incident closed — thank
-   you for reporting*.
+**1:35–2:15 · Hospital takes the patient — by voice** *(hospital tab: General Hospital)*
+1. Click the **Voice commands** box, hold Fn: **"Accept patient, dispatch nearest ambulance."**
+2. **Check command** → accept → request ambulance → dispatch Ambulance Unit 3 → **Confirm**.
+   *"It knows an ambulance has to be requested before it's dispatched."*
+3. The crew's updates follow by themselves (about 70 s: en route → at the scene → patient on
+   board → handed over), or say **"Ambulance en route, reached the scene"**, then
+   **"Patient on board"**, then **"Patient received"** — or cut the wait in editing.
+   End on **Patient received**.
 
-**2:20 · Who's allowed in (30 s)** (sign in as `admin@demo.in` at `/login`)
-1. **Police** tab: create an officer account. They must change the password the first
-   time they sign in.
-2. **District admins** tab: each district has its own admin, who only sees that district.
-3. **Audit log**: every change is recorded with who made it. Passwords are never logged.
+**2:15–2:40 · Close the loop** *(police tab, then witness phone)*
+1. Hold Fn: **"Police reached the scene, traffic normal, close the incident."** → **Check update** → **Confirm**.
+2. Witness phone: *Incident closed — thank you for reporting* (flip to **മലയാളം** to show it in Malayalam).
+   *"And the witness was kept informed at every step."*
 
-**2:50 · Close (10 s).**
-"Voice in, help out: the witness speaks and every responder sees the same live picture."
+**2:40–3:00 · Wrap-up**
+> *"Voice drives the whole workflow — witness, police and hospital. Next.js and FastAPI on
+> Supabase, role-based access, a full Malayalam interface, and it runs with one command:
+> docker compose up. AcciVoice: speak the accident, and the right help moves."*
+
+## More example reports (tested — they read correctly in demo and live mode)
+
+| Say | Result |
+|---|---|
+| *Vyttila junction-il bus-um bike-um idichu. Bike rider injured aanu. Road block aanu.* | Injury + blocked · HIGH · hospital pre-alerted |
+| *Aluva bypass-il lorry-um car-um idichu. Car driver injured aanu. Road block illa.* | Injury, road clear · HIGH |
+| *There was an accident near Palarivattom bypass. A car hit an auto rickshaw. No one injured, but the road is blocked.* | No injury, blocked · police only |
+| *വൈറ്റിലയിൽ ബസ്സും ബൈക്കും കൂട്ടിയിടിച്ചു. ബൈക്ക് യാത്രക്കാരന് പരിക്കുണ്ട്. റോഡ് ബ്ലോക്ക് ആണ്.* | Malayalam script · injury + blocked |
+| *Kalamassery HMT junction-il randu car thammil idichu. Aarkum parikk illa. Road block illa.* | Minor · police can verify and close without attending |
+
+Avoid for now (the rule-based extractor misreads them): *"Nobody **is** injured"* (say *"No one
+injured"*), *"Road block **alla**"* (say *"illa"*), and Malayalam *ബസും / ബ്ലോക്കാണ്* (use
+*ബസ്സും / ബ്ലോക്ക് ആണ്*).
+
+## Recording tips
+
+- Record in parts (witness, police, hospital, close) and join them — easier than one perfect take.
+- Show the Wispr Flow key press at least once (a caption like "Holding Fn — Wispr Flow" helps).
+- If something is misheard, carry on: the review screen and the **Check update** preview are the
+  safety step, and that's a feature.
+- Keep it under **3:00** — the submission bounces back at 3:01.
 
 ## If something goes wrong
 
-- **Microphone blocked or no speech recognised:** on the listening screen, type or paste
-  the sentence above into the text box, then tap **Done speaking**.
-- **Stale or odd data:** use **Reset demo data**, or clear localStorage (see above) and reload.
-- **Page shows a 500 after pulling new code:** stop the dev server, `rm -rf .next`,
-  then start it again.
+- **No mic / speech not recognised:** type or paste the sentence into the box, then continue.
+  Firefox has no browser speech recognition — use Chrome or Wispr Flow.
+- **Odd or stale data:** **Reset demo data**, or `localStorage.clear()` and reload.
+- **Page shows a 500 after pulling new code (local dev):** stop the dev server, `rm -rf .next`, start again.
 
-Everything in mock mode is simulated: no real police, ambulance or hospital is contacted.
+Everything in demo mode is simulated: no real police, ambulance or hospital is contacted.

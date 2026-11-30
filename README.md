@@ -4,6 +4,19 @@
 
 AcciVoice Kerala is a **voice-first emergency incident reporting and response-coordination platform** built as a hackathon prototype. A witness can describe a road accident in natural spoken language (**Malayalam, Manglish, or English**) instead of filling out a long structured form. AcciVoice converts the transcript into structured incident details, asks the witness to review and confirm or correct what was understood, registers the incident, assigns the nearest active hospital, and coordinates simulated police, hospital, ambulance, and traffic workflows.
 
+## 🔗 Live demo: [accivoice-kerala-mu.vercel.app](https://accivoice-kerala-mu.vercel.app/)
+
+Runs in demo mode — no sign-up or keys needed, and every visitor gets their own private copy of the demo data. Open it on a phone in Chrome for the microphone (or dictate with Wispr Flow). All demo passwords are `demo1234`:
+
+| Role | Sign in | Email |
+|---|---|---|
+| Witness | — (tap **Report accident**) | no account needed |
+| Police control room | [/control/login](https://accivoice-kerala-mu.vercel.app/control/login) | `police@demo.in` |
+| Hospital desk | [/hospital/login](https://accivoice-kerala-mu.vercel.app/hospital/login) | `general.hospital@demo.in` (Kochi) · `hospital@demo.in` (City Hospital) |
+| State admin | [/login](https://accivoice-kerala-mu.vercel.app/login) | `admin@demo.in` |
+
+A report goes to the nearest hospital — e.g. a Vyttila report reaches General Hospital. More example reports and every hospital login: [DEMO.md](DEMO.md) and *Demo Accounts & Roles* below.
+
 > **Prototype Notice:** This repository is a hackathon prototype. Police, hospital, ambulance, and traffic actions update application state and simulated datasets only — no real emergency dispatch service, hospital network, or government system is contacted.
 
 ---

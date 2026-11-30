@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import DemoSwitcher from "@/components/DemoSwitcher";
 import Icon from "@/components/Icon";
 import LocationChip from "@/components/LocationChip";
 import { Brand } from "@/components/ReportHeader";
@@ -40,13 +41,17 @@ export default function Home() {
         <span className="lg:hidden"><Brand /></span>
         <span className="hidden text-[11px] font-bold uppercase tracking-[0.18em] text-ink-3 lg:inline">{t("home.eyebrow")}</span>
         <span className="flex items-center gap-2">
-          <span
-            title={USE_MOCK ? "Demo mode — simulated data" : "Connected to live backend"}
-            className="hidden items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2 min-[400px]:inline-flex"
-          >
-            <span className="h-1.5 w-1.5 rounded-full bg-go" />
-            {USE_MOCK ? t("common.demo") : t("common.live")}
-          </span>
+          {USE_MOCK ? (
+            <DemoSwitcher />
+          ) : (
+            <span
+              title="Connected to live backend"
+              className="hidden items-center gap-1.5 rounded-full border border-line bg-card px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink-2 min-[400px]:inline-flex"
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-go" />
+              {t("common.live")}
+            </span>
+          )}
           <LanguageToggle />
           <Link
             href={user?.role === "reporter" ? "/reporter" : "/reporter/login"}
@@ -63,7 +68,7 @@ export default function Home() {
           <br />
           കണ്ടോ?
         </p>
-        <h1 className="mt-3 max-w-[18rem] text-lg font-medium leading-snug text-ink-2 lg:mt-0">
+        <h1 className="mt-3 max-w-[18rem] text-lg font-medium leading-snug text-ink-2 lg:sr-only">
           {t("home.subA")} <span className="text-ink">{t("home.subB")}</span> {t("home.subC")}
         </h1>
         <div className="mt-4">
