@@ -478,8 +478,8 @@ Pre-seeded in `frontend/lib/auth.tsx` for local evaluation (mock mode only; pass
 - **No fixed credentials exist in source control.**
 - Authentication is handled by **Supabase Auth** and verified by FastAPI.
 - Bootstrap initial staff accounts from `backend/` after running migrations:
-  - State admin: `python -m app.seed_admin` (requires `ADMIN_PASSWORD` ≥ 16 characters and `SUPABASE_SERVICE_ROLE_KEY`).
-  - Demo police: `python -m app.seed_demo_police` (requires `DEMO_POLICE_PASSWORD` ≥ 12 characters and `SUPABASE_SERVICE_ROLE_KEY`).
+  - State admin: `python -m app.seed_admin` (requires `ADMIN_PASSWORD` ≥ 6 characters and `SUPABASE_SERVICE_ROLE_KEY`).
+  - Demo police: `python -m app.seed_demo_police` (requires `DEMO_POLICE_PASSWORD` ≥ 6 characters and `SUPABASE_SERVICE_ROLE_KEY`).
   - Hospitals, hospital users, police users, and district admins can then be provisioned via the `/admin` console.
 
 ---
