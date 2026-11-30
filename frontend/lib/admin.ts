@@ -69,7 +69,7 @@ async function policeRequest<T>(path: string, init?: RequestInit): Promise<T> {
 const toPoliceUser = (u: BackendUser): PoliceUser => ({ id: String(u.id), name: u.name, email: u.email, isActive: u.is_active });
 
 /** Backend rule for hospital staff passwords (HospitalUserCreate/Update). */
-export const STAFF_MIN_PASSWORD = 12;
+export const STAFF_MIN_PASSWORD = 6;
 
 // ---- Mock store ---------------------------------------------------------------------
 
