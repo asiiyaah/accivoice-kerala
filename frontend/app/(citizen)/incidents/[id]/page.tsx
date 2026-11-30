@@ -76,7 +76,11 @@ export default function IncidentStatus() {
     incident.verification_status === "REJECTED"
       ? t("track.rejected")
       : resolved
-        ? t("track.resolved")
+        ? t("track.closedThanks")
+        : incident.ambulance_status === "AT_HOSPITAL"
+          ? t("track.atHospital", { name: incident.selected_hospital ?? incident.hospital?.name ?? t("svc.hospital") })
+          : incident.ambulance_status === "TRANSPORTING"
+            ? t("track.toHospital", { name: incident.selected_hospital ?? incident.hospital?.name ?? t("svc.hospital") })
         : incident.verification_status === "PENDING" && incident.status === "REPORTED"
           ? t("track.checking")
           : incident.status === "REPORTED"

@@ -122,7 +122,7 @@ function load(): Record<string, Incident> {
 // The hospital decides (request, dispatch a unit); after that the crew's own updates
 // arrive by themselves, like GPS/crew reports would. Demo only — live mode keeps the
 // manual "Mark en route / arrived" buttons.
-export const AMBULANCE_SIM = { enRouteAfterMs: 6_000, arrivedAfterMs: 20_000 };
+export const AMBULANCE_SIM = { enRouteAfterMs: 6_000, arrivedAfterMs: 20_000, transportAfterMs: 15_000, handoverAfterMs: 25_000 };
 
 type WithAmbulanceClock = Incident & { ambulance_changed_at?: string };
 
@@ -136,6 +136,10 @@ function advanceAmbulances(all: Record<string, Incident>): Record<string, Incide
         ? { after: AMBULANCE_SIM.enRouteAfterMs, to: "EN_ROUTE", event: "Ambulance en route" }
         : inc.ambulance_status === "EN_ROUTE"
           ? { after: AMBULANCE_SIM.arrivedAfterMs, to: "ARRIVED", event: "Ambulance arrived at scene" }
+          : inc.ambulance_status === "ARRIVED"
+            ? { after: AMBULANCE_SIM.transportAfterMs, to: "TRANSPORTING", event: "Patient is being taken to hospital" }
+            : inc.ambulance_status === "TRANSPORTING"
+              ? { after: AMBULANCE_SIM.handoverAfterMs, to: "AT_HOSPITAL", event: "Patient handed over at the hospital" }
           : null;
     if (!step) continue;
     const due = Date.parse(inc.ambulance_changed_at) + step.after;
@@ -834,13 +838,15 @@ export async function mockVoiceUpdate(id: string, transcript: string): Promise<V
 
 // ---- Hospital desk (mirrors backend/app/routes/hospital.py) -------------------------
 
-export type AmbulanceAction = "request" | "dispatch" | "en-route" | "arrived";
+export type AmbulanceAction = "request" | "dispatch" | "en-route" | "arrived" | "transporting" | "at-hospital";
 
 const AMBULANCE_STEPS: Record<AmbulanceAction, [string[], string, string]> = {
   request: [["NOT_REQUIRED"], "REQUESTED", "Ambulance requested"],
   dispatch: [["REQUESTED"], "DISPATCHED", "Ambulance dispatched"],
   "en-route": [["DISPATCHED"], "EN_ROUTE", "Ambulance en route"],
   arrived: [["EN_ROUTE"], "ARRIVED", "Ambulance arrived at scene"],
+  transporting: [["ARRIVED"], "TRANSPORTING", "Patient is being taken to hospital"],
+  "at-hospital": [["TRANSPORTING"], "AT_HOSPITAL", "Patient handed over at the hospital"],
 };
 
 /** Only incidents assigned to this hospital — like GET /api/hospital/incidents. */

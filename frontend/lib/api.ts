@@ -123,7 +123,13 @@ function normalizeIncident(b: BackendIncident): Incident {
 /** Readable timeline text for each status the control room sets. */
 const ACTION_MESSAGE: Record<string, Record<string, string>> = {
   police_status: { DISPATCHED: "Police dispatched", ARRIVED: "Police arrived at scene" },
-  ambulance_status: { REQUESTED: "Ambulance requested", EN_ROUTE: "Ambulance en route", ARRIVED: "Ambulance arrived at scene" },
+  ambulance_status: {
+    REQUESTED: "Ambulance requested",
+    EN_ROUTE: "Ambulance en route",
+    ARRIVED: "Ambulance arrived at scene",
+    TRANSPORTING: "Patient is being taken to hospital",
+    AT_HOSPITAL: "Patient handed over at the hospital",
+  },
   hospital_status: {
     NOTIFIED: "Notified of incoming patient",
     ACCEPTED: "Accepted patient",
@@ -236,6 +242,8 @@ const EVENT_TEXT: Record<string, string> = {
   AMBULANCE_DISPATCHED: "Ambulance dispatched",
   AMBULANCE_EN_ROUTE: "Ambulance en route",
   AMBULANCE_ARRIVED: "Ambulance arrived",
+  AMBULANCE_TRANSPORTING: "Patient is being taken to hospital",
+  AMBULANCE_AT_HOSPITAL: "Patient handed over at the hospital",
   AMBULANCE_STATUS_UPDATED: "Ambulance response updated",
   TRAFFIC_STATUS_UPDATED: "Traffic response updated",
   INCIDENT_RESPONDING: "Emergency response under way",
@@ -573,6 +581,8 @@ const AMBULANCE_TEXT: Record<AmbulanceAction, string> = {
   dispatch: "Ambulance dispatched",
   "en-route": "Ambulance en route",
   arrived: "Ambulance arrived at scene",
+  transporting: "Patient is being taken to hospital",
+  "at-hospital": "Patient handed over at the hospital",
 };
 
 export async function ambulanceAction(id: string, hospital: string, action: AmbulanceAction, unit?: string): Promise<Incident> {

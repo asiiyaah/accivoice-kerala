@@ -140,7 +140,7 @@ function ReportCard({ incident: i }: { incident: Incident }) {
       <ul className="mt-3 grid grid-cols-3 divide-x divide-line border-t border-line">
         {SERVICES.map((s) => {
           const v = String(i[s.key]);
-          const done = ["ARRIVED", "ACCEPTED"].includes(v);
+          const done = ["ARRIVED", "ACCEPTED", "AT_HOSPITAL"].includes(v);
           return (
             <li key={s.label} className="px-3 py-2.5">
               <p className="flex items-center gap-1 text-[11px] text-ink-3">

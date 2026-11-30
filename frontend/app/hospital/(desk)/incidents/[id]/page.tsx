@@ -271,25 +271,49 @@ function AmbulanceFlow({
           <span className="text-white/45">Unit:</span> <b>{incident.selected_ambulance}</b>
         </p>
       )}
-      {(s === "DISPATCHED" || s === "EN_ROUTE") && (
+      {(s === "DISPATCHED" || s === "EN_ROUTE" || s === "ARRIVED" || s === "TRANSPORTING") && (
         <div className="space-y-3">
           <Note>
-            {s === "DISPATCHED" ? "Dispatched — waiting for the crew to set off." : "On the way to the scene."}{" "}
+            {
+              {
+                DISPATCHED: "Dispatched — waiting for the crew to set off.",
+                EN_ROUTE: "On the way to the scene.",
+                ARRIVED: "On scene — the crew is treating the patient before bringing them in.",
+                TRANSPORTING: "Patient on board and on the way here. Get the emergency team ready to receive them.",
+              }[s]
+            }{" "}
             {USE_MOCK
-              ? "In this demo the crew's updates arrive by themselves: en route in a few seconds, then on scene."
+              ? "In this demo the crew's updates arrive by themselves, through to the handover here."
               : "Mark each step when the crew reports it."}
           </Note>
           <ActionButton
             disabled={busy}
             tone={USE_MOCK ? "ghost" : "primary"}
-            onClick={() => onAction(s === "DISPATCHED" ? "en-route" : "arrived")}
+            onClick={() =>
+              onAction(({ DISPATCHED: "en-route", EN_ROUTE: "arrived", ARRIVED: "transporting", TRANSPORTING: "at-hospital" } as const)[s])
+            }
           >
-            {s === "DISPATCHED" ? "Mark en route" : "Mark arrived at scene"}
+            {
+              {
+                DISPATCHED: "Mark en route",
+                EN_ROUTE: "Mark arrived at scene",
+                ARRIVED: "Mark patient on board",
+                TRANSPORTING: "Mark patient received here",
+              }[s]
+            }
             {USE_MOCK ? " now" : ""}
           </ActionButton>
         </div>
       )}
-      {s === "ARRIVED" && <Note>Ambulance is on scene.</Note>}
+      {s === "AT_HOSPITAL" && (
+        <div className="flex items-center gap-3 rounded-xl bg-emerald-500/10 p-4 text-sm text-emerald-200">
+          <Icon name="check" className="h-5 w-5 shrink-0" strokeWidth={2.6} />
+          <span>
+            <b>Patient received.</b> Care continues in the hospital — nothing more to do in AcciVoice. The control room
+            closes the incident.
+          </span>
+        </div>
+      )}
     </div>
   );
 }

@@ -30,7 +30,7 @@ export function PriorityTag({ priority, resolved }: { priority: Priority; resolv
 /** Tone for any response status. */
 export function statusTone(s: string): "off" | "wait" | "move" | "done" {
   if (s === "NOT_REQUIRED") return "off";
-  if (["ARRIVED", "ACCEPTED", "NORMAL", "RESOLVED"].includes(s)) return "done";
+  if (["ARRIVED", "ACCEPTED", "NORMAL", "RESOLVED", "AT_HOSPITAL"].includes(s)) return "done";
   if (["PENDING", "REQUESTED", "REPORTED", "BLOCKED"].includes(s)) return "wait";
   return "move";
 }

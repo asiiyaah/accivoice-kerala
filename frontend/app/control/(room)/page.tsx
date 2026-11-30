@@ -23,7 +23,7 @@ export default function Overview() {
   const urgent = active.filter((i) => (i.priority === "HIGH" || i.priority === "CRITICAL"));
   const awaiting = active.filter((i) => i.police_status === "PENDING");
   const busyUnits = new Set(
-    active.filter((i) => i.ambulance_status !== "ARRIVED").map((i) => i.selected_ambulance).filter(Boolean),
+    active.filter((i) => i.ambulance_status !== "AT_HOSPITAL").map((i) => i.selected_ambulance).filter(Boolean),
   );
   const units = facilities.filter((f) => f.type === "ambulance");
   const today = new Date().toDateString();

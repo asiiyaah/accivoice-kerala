@@ -6,12 +6,12 @@ import { useT } from "@/lib/i18n";
 /** Ordered stages for each responder; index = progress. */
 export const STAGES = {
   police: ["PENDING", "DISPATCHED", "ARRIVED"],
-  ambulance: ["REQUESTED", "DISPATCHED", "EN_ROUTE", "ARRIVED"],
+  // ARRIVED = at the scene; the journey ends when the patient is handed over at the hospital.
+  ambulance: ["REQUESTED", "DISPATCHED", "EN_ROUTE", "ARRIVED", "TRANSPORTING", "AT_HOSPITAL"],
   hospital: ["PENDING", "NOTIFIED", "ACCEPTED"],
   traffic: ["BLOCKED", "DIVERSION_INITIATED", "NORMAL"],
 } as const;
 
-const DONE = new Set(["ARRIVED", "ACCEPTED", "NORMAL"]);
 
 export default function ServiceTracker({
   icon,
@@ -33,7 +33,8 @@ export default function ServiceTracker({
   const effective = status === "NOT_REQUIRED" && pendingWhenNotRequired ? "PENDING" : status;
   const off = effective === "NOT_REQUIRED";
   const idx = Math.max(0, stages.indexOf(effective));
-  const done = DONE.has(effective);
+  // Done = the last stage of this service (police on scene, patient at hospital, hospital accepted, traffic normal).
+  const done = effective === stages[stages.length - 1];
   const moving = !off && !done && idx > 0;
 
   // Witness wording; English in staff areas (no language provider there).

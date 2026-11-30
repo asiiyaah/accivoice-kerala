@@ -9,7 +9,9 @@ export type AmbulanceStatus =
   | "REQUESTED"
   | "DISPATCHED"
   | "EN_ROUTE"
-  | "ARRIVED";
+  | "ARRIVED"
+  | "TRANSPORTING"
+  | "AT_HOSPITAL";
 
 export type HospitalStatus = "PENDING" | "NOT_REQUIRED" | "NOTIFIED" | "ACCEPTED" | "DECLINED" | "WITHDRAWN";
 /** Police-first flow: police verify every report (or reject false / duplicate ones). */

@@ -184,8 +184,12 @@ function AmbulancePanel({ incident }: PanelProps) {
         </p>
       )}
       <Note>
-        {s === "ARRIVED"
-          ? "Ambulance is on scene."
+        {s === "AT_HOSPITAL"
+          ? <>Patient handed over at <b className="text-white">{incident.selected_hospital ?? "the hospital"}</b>. The ambulance is free.</>
+          : s === "TRANSPORTING"
+          ? <>Patient on board, on the way to <b className="text-white">{incident.selected_hospital ?? "the hospital"}</b>.</>
+          : s === "ARRIVED"
+          ? "Ambulance is on scene, treating the patient before the trip to hospital."
           : incident.hospital_status === "ACCEPTED"
             ? <>Requested and dispatched by <b className="text-white">{incident.selected_hospital ?? "the hospital"}</b>.</>
             : incident.hospital_status === "DECLINED"

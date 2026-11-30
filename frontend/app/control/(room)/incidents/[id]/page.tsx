@@ -117,6 +117,10 @@ export default function CommandView() {
           </p>
         )}
 
+        {!resolved && incident.verification_status !== "PENDING" && (
+          <ClosingChecklist incident={incident} busy={busy} onResolve={() => run(() => resolveIncident(id))} />
+        )}
+
         <VerificationPanel
           incident={incident}
           busy={busy}
@@ -189,6 +193,49 @@ function Back() {
     <Link href="/control/incidents" className="inline-flex items-center gap-1.5 hover:text-white">
       <Icon name="back" className="h-3.5 w-3.5" /> Incidents
     </Link>
+  );
+}
+
+/**
+ * After the response: tells the control room when every responder is done, so the incident can be closed.
+ * Police on scene · patient handed over at the hospital (or no medical help needed) · traffic normal.
+ */
+function ClosingChecklist({ incident: i, busy, onResolve }: { incident: Incident; busy: boolean; onResolve: () => void }) {
+  const needsMedical = i.injury_reported || !["NOT_REQUIRED"].includes(String(i.ambulance_status));
+  const items = [
+    { label: "Police on scene", done: i.police_status === "ARRIVED" },
+    ...(needsMedical
+      ? [{ label: "Patient handed over at the hospital", done: i.ambulance_status === "AT_HOSPITAL" }]
+      : []),
+    ...(["NOT_REQUIRED", "NORMAL"].includes(String(i.traffic_status)) && !i.road_blocked
+      ? []
+      : [{ label: "Traffic back to normal", done: ["NOT_REQUIRED", "NORMAL"].includes(String(i.traffic_status)) }]),
+  ];
+  const open = items.filter((x) => !x.done);
+  if (open.length) {
+    // Only worth showing once the response is under way.
+    if (i.status === "REPORTED") return null;
+    return (
+      <p className="mb-6 rounded-xl border border-night-line bg-white/[0.03] px-4 py-3 text-sm text-white/60">
+        <b className="text-white/80">Before closing:</b> {open.map((x) => x.label.toLowerCase()).join(" · ")}
+      </p>
+    );
+  }
+  return (
+    <section className="mb-6 flex flex-col gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
+      <div className="text-sm text-emerald-100">
+        <p className="font-display text-lg font-bold text-emerald-300">Ready to close — every responder is done</p>
+        <p className="mt-0.5 text-emerald-100/80">{items.map((x) => x.label).join(" · ")}</p>
+      </div>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={onResolve}
+        className="inline-flex shrink-0 items-center gap-2 rounded-xl bg-go px-4 py-2.5 text-sm font-bold text-white disabled:opacity-50"
+      >
+        <Icon name="check" className="h-4 w-4" strokeWidth={2.6} /> Resolve incident
+      </button>
+    </section>
   );
 }
 
