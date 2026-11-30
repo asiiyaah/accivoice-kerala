@@ -88,9 +88,9 @@ arrives (backend in live mode; the mock does the same).
    `SUPABASE_JWT_SECRET`. `CORS_ORIGINS` must include the frontend origin
    (`http://localhost:3000` is allowed by default).
 2. Create the staff accounts the frontend signs in with:
-   - Police: `python -m app.seed_demo_police` with `SUPABASE_SERVICE_ROLE_KEY` and `DEMO_POLICE_PASSWORD` set (12+ characters;
+   - Police: `python -m app.seed_demo_police` with `SUPABASE_SERVICE_ROLE_KEY` and `DEMO_POLICE_PASSWORD` set (6+ characters;
      default email `police@accivoice.demo`)
-   - Admin: `python -m app.seed_admin` with `SUPABASE_SERVICE_ROLE_KEY` and `ADMIN_PASSWORD` set (16+ characters;
+   - Admin: `python -m app.seed_admin` with `SUPABASE_SERVICE_ROLE_KEY` and `ADMIN_PASSWORD` set (6+ characters;
      default email `admin@accivoice.local`)
    - Hospitals and hospital staff: sign in as admin → **Hospitals** → add a hospital
      (with latitude/longitude, or it is never auto-assigned) → create its users.
