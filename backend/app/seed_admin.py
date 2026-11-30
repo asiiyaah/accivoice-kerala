@@ -10,8 +10,8 @@ from app.services.auth import create_supabase_auth_user, find_confirmed_supabase
 
 def main() -> None:
     password = settings.admin_password
-    if not password or len(password) < 16:
-        raise SystemExit("Set ADMIN_PASSWORD to a value of at least 16 characters before seeding.")
+    if not password or len(password) < 6:
+        raise SystemExit("Set ADMIN_PASSWORD to a value of at least 6 characters before seeding.")
     email = settings.admin_email.strip().lower()
     verify_postgresql_schema()
     with SessionLocal() as db:
