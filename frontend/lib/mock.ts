@@ -589,6 +589,9 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
     location: body.location ?? "Unknown location",
     latitude: lat,
     longitude: lon,
+    // Same rule as the backend: GPS from the phone (with accuracy) or the centre of a named place.
+    location_source: lat == null ? null : body.latitude != null && body.longitude != null ? "GPS" : "PLACE",
+    location_accuracy_m: body.latitude != null && body.longitude != null ? (body.location_accuracy_m ?? null) : null,
     vehicles: body.vehicles,
     injury_reported: body.injury_reported,
     road_blocked: body.road_blocked,

@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { AccidentAnalysis } from "@/types/incident";
+import { isFresh } from "./locate";
 
 /** The in-progress witness report, shared across the /report screens. */
 export interface ReportState {
@@ -10,6 +11,9 @@ export interface ReportState {
   incidentId: string | null;
   /** Device position, if the witness shared it. */
   coords: [number, number] | null;
+  /** GPS accuracy in metres, and when the position was taken. */
+  coordsAccuracy?: number | null;
+  coordsAt?: number | null;
   /** Contact details entered after confirming (for tracking updates). */
   contact: { name: string; phone: string; email: string } | null;
 }
@@ -48,8 +52,15 @@ export function ReportProvider({ children }: { children: React.ReactNode }) {
     (patch: Partial<ReportState>) => setReport((r) => ({ ...r, ...patch })),
     [],
   );
-  // Keep the device location across reports — it rarely changes mid-session.
-  const reset = useCallback(() => setReport((r) => ({ ...EMPTY, coords: r.coords })), []);
+  // Keep the device location for a new report only while it's recent: an old position could be
+  // somewhere else entirely. A fresh one is requested when the witness starts speaking.
+  const reset = useCallback(
+    () =>
+      setReport((r) =>
+        isFresh(r.coordsAt) ? { ...EMPTY, coords: r.coords, coordsAccuracy: r.coordsAccuracy, coordsAt: r.coordsAt } : EMPTY,
+      ),
+    [],
+  );
 
   return (
     <ReportContext.Provider value={{ report, ready, update, reset }}>

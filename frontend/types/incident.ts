@@ -95,6 +95,9 @@ export interface Incident {
   hospital_status: HospitalStatus | string;
   traffic_status: TrafficStatus | string;
   verification_status?: VerificationStatus;
+  /** Where the pin came from, and the GPS accuracy in metres. */
+  location_source?: LocationSource | null;
+  location_accuracy_m?: number | null;
   hospital?: AssignedHospital | null;
 
   selected_hospital?: string | null;
@@ -135,7 +138,12 @@ export type CreateIncidentRequest = AccidentAnalysis &
   ReporterContact & {
     latitude?: number | null;
     longitude?: number | null;
+    /** GPS = the witness's phone; PLACE = centre of the place they named. */
+    location_source?: LocationSource | null;
+    location_accuracy_m?: number | null;
   };
+
+export type LocationSource = "GPS" | "PLACE";
 
 /** Body for PATCH /api/incidents/{id}/response — only the fields that change. */
 export type ResponseUpdate = Partial<

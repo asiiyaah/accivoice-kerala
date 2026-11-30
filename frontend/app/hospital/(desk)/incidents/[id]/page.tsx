@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import Icon from "@/components/Icon";
 import { STAGES } from "@/components/ServiceTracker";
+import LocationCard from "@/components/control/LocationCard";
 import LiveMap from "@/components/control/Map";
 import { ActionButton, Note, Stepper, eta } from "@/components/control/ResponsePanels";
 import { VerificationChip } from "@/components/control/VerificationPanel";
@@ -186,6 +187,7 @@ export default function HospitalIncident() {
         </div>
 
         <div className="space-y-6">
+          <LocationCard incident={incident} />
           <Panel title="Location" bodyClassName="h-64 md:h-80">
             <LiveMap incidents={[incident]} selectedId={incident.id} focus={focus} facilityTypes={["hospital", "ambulance"]} />
           </Panel>

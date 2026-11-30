@@ -79,6 +79,8 @@ export default function ReporterDetails() {
         transcript: report.transcript,
         latitude: report.coords?.[0] ?? null,
         longitude: report.coords?.[1] ?? null,
+        location_source: report.coords ? "GPS" : null,
+        location_accuracy_m: report.coords ? (report.coordsAccuracy ?? null) : null,
         reporter_name: contact.name,
         reporter_phone: contact.phone,
         reporter_email: contact.email,

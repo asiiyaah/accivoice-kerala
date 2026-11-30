@@ -5,6 +5,7 @@ import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
 import Icon from "@/components/Icon";
 import VoiceButton from "@/components/VoiceButton";
+import LocationCard from "@/components/control/LocationCard";
 import LiveMap from "@/components/control/Map";
 import ResponsePanels from "@/components/control/ResponsePanels";
 import VerificationPanel, { VerificationChip, WitnessContact } from "@/components/control/VerificationPanel";
@@ -175,6 +176,7 @@ export default function CommandView() {
           </div>
 
           <div className="space-y-6">
+            <LocationCard incident={incident} />
             <Panel title="Location & nearby facilities" bodyClassName="h-64 md:h-80">
               <LiveMap incidents={[incident]} selectedId={incident.id} focus={focus} />
             </Panel>

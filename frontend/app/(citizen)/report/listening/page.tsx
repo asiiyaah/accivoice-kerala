@@ -9,6 +9,7 @@ import VoiceButton, { type VoiceLang, useSpeechSupported } from "@/components/Vo
 import Waveform from "@/components/Waveform";
 import { SignInRequiredError, analyze } from "@/lib/api";
 import { useT } from "@/lib/i18n";
+import { isFresh, locateNow } from "@/lib/locate";
 import { useReport } from "@/lib/report-store";
 
 export default function Listening() {
@@ -39,6 +40,12 @@ export default function Listening() {
 
   // Keep the text box focused so Wispr Flow dictation lands in it.
   useEffect(() => textRef.current?.focus(), []);
+
+  // Ask for the accident position now (one browser prompt, never blocks speaking) unless a
+  // recent one is already known. GPS is far more exact than a place name.
+  useEffect(() => {
+    if (ready && !isFresh(report.coordsAt)) locateNow((l) => update(l));
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!micOn) return;

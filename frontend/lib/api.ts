@@ -205,6 +205,18 @@ export async function analyze(transcript: string): Promise<AccidentAnalysis> {
 }
 
 /** Where the incident is: the witness's device position, else the named place if known. */
+/** Where the pin came from: the phone's GPS (with accuracy) or the centre of a named place. */
+export function locationMeta(
+  body: Pick<CreateIncidentRequest, "latitude" | "longitude" | "location_source" | "location_accuracy_m">,
+  point: [number, number] | null,
+): { location_source: "GPS" | "PLACE" | null; location_accuracy_m: number | null } {
+  if (!point) return { location_source: null, location_accuracy_m: null };
+  const gps = body.latitude != null && body.longitude != null && body.location_source !== "PLACE";
+  return gps
+    ? { location_source: "GPS", location_accuracy_m: body.location_accuracy_m ?? null }
+    : { location_source: "PLACE", location_accuracy_m: null };
+}
+
 export function incidentCoords(body: Pick<CreateIncidentRequest, "latitude" | "longitude" | "location">) {
   if (body.latitude != null && body.longitude != null) return [body.latitude, body.longitude] as [number, number];
   return coordsFor(body.location);
@@ -347,6 +359,7 @@ export async function createIncident(body: CreateIncidentRequest): Promise<Incid
       location: body.location,
       latitude: point?.[0] ?? null,
       longitude: point?.[1] ?? null,
+      ...locationMeta(body, point),
       vehicles: body.vehicles,
       injury_reported: body.injury_reported,
       road_blocked: body.road_blocked,

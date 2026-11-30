@@ -3,10 +3,11 @@
 import { useT } from "@/lib/i18n";
 import { useEffect, useState } from "react";
 import { nearestPlace } from "@/lib/geo";
+import { type LocateState, locateNow } from "@/lib/locate";
 import { useReport } from "@/lib/report-store";
 import Icon from "./Icon";
 
-type State = "idle" | "locating" | "denied" | "unavailable";
+type State = LocateState;
 
 /** Shows where the witness is; asks for location only when tapped (or if already allowed). */
 export default function LocationChip() {
@@ -15,16 +16,7 @@ export default function LocationChip() {
   const [state, setState] = useState<State>("idle");
 
   function locate() {
-    if (!("geolocation" in navigator)) return setState("unavailable");
-    setState("locating");
-    navigator.geolocation.getCurrentPosition(
-      (pos) => {
-        update({ coords: [pos.coords.latitude, pos.coords.longitude] });
-        setState("idle");
-      },
-      (err) => setState(err.code === err.PERMISSION_DENIED ? "denied" : "unavailable"),
-      { enableHighAccuracy: true, timeout: 10000 },
-    );
+    locateNow((l) => update(l), setState);
   }
 
   // If permission was granted before, refresh silently.
