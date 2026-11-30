@@ -16,6 +16,7 @@ from app.models.user import User
 from app.routes.dependencies import admin_district, get_current_user, get_optional_user, require_incident_viewer, require_reporter
 from app.services.districts import district_for
 from app.schemas.incident import (
+    WitnessContact,
     IncidentCreate,
     IncidentOut,
     IncidentStatus,
@@ -191,6 +192,25 @@ def notify_hospital(email_service: EmailService, incident: Incident, candidate) 
         logger.warning("Hospital assignment email delivery failed for incident %s", incident.id)
 
 
+def police_view(db: Session, incidents: list[Incident]) -> list[IncidentOut]:
+    """Incidents as police see them: with the witness's name and phone for a call-back.
+    Hospitals and admins never get these fields."""
+    ids = {i.reporter_id for i in incidents if i.reporter_id is not None}
+    reporters = {r.id: r for r in db.scalars(select(Reporter).where(Reporter.id.in_(ids)))} if ids else {}
+    out = []
+    for incident in incidents:
+        view = IncidentOut.model_validate(incident)
+        reporter = reporters.get(incident.reporter_id)
+        if reporter is not None:
+            view.witness = WitnessContact(name=reporter.name, phone=reporter.phone)
+        out.append(view)
+    return out
+
+
+def view_for(db: Session, user: User, incident: Incident) -> Incident | IncidentOut:
+    return police_view(db, [incident])[0] if user.role == "POLICE" else incident
+
+
 @router.get("", response_model=list[IncidentOut])
 def list_incidents(
     status_filter: IncidentStatus | None = Query(default=None, alias="status"),
@@ -198,7 +218,7 @@ def list_incidents(
     district: str | None = Query(default=None, max_length=8),
     db: Session = Depends(get_db),
     viewer: User = Depends(require_incident_viewer),
-) -> list[Incident]:
+) -> list[Incident] | list[IncidentOut]:
     query = select(Incident).options(selectinload(Incident.timeline)).order_by(Incident.created_at.desc())
     # District admins only ever see their own district; others may filter by district.
     scope = admin_district(viewer) or (district.upper() if district else None)
@@ -208,7 +228,8 @@ def list_incidents(
         query = query.where(Incident.status == status_filter)
     if priority is not None:
         query = query.where(Incident.priority == priority)
-    return list(db.scalars(query).all())
+    incidents = list(db.scalars(query).all())
+    return police_view(db, incidents) if viewer.role == "POLICE" else incidents
 
 
 @router.get("/{incident_id}", response_model=IncidentOut | ReporterIncidentProgress)
@@ -216,10 +237,10 @@ def read_incident(
     incident_id: str,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user),
-) -> Incident | ReporterIncidentProgress:
+) -> Incident | IncidentOut | ReporterIncidentProgress:
     incident = get_incident(db, incident_id)
     if current_user.role in {"POLICE", "ADMIN"}:
-        return incident
+        return view_for(db, current_user, incident)
     if current_user.role == "DISTRICT_ADMIN" and current_user.district and incident.district == current_user.district:
         return incident
     if current_user.role != "REPORTER" or not _is_claimed_by(db, incident.id, current_user.id):

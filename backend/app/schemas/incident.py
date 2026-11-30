@@ -66,6 +66,12 @@ class IncidentEventOut(BaseModel):
     message: str
 
 
+class WitnessContact(BaseModel):
+    """Who reported it — shown to police only, so they can call back to verify."""
+    name: str
+    phone: str | None = None
+
+
 class IncidentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
@@ -87,6 +93,8 @@ class IncidentOut(BaseModel):
     created_at: UTCDateTime
     updated_at: UTCDateTime
     timeline: list[IncidentEventOut]
+    # Filled only for police responses (never for hospitals or admins).
+    witness: WitnessContact | None = None
 
 
 class ReporterTimelineEvent(BaseModel):

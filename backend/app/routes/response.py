@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.incident import Incident
 from app.models.user import User
-from app.routes.incidents import assign_nearest_hospital, get_incident, notify_hospital
+from app.routes.incidents import assign_nearest_hospital, get_incident, notify_hospital, police_view
 from app.routes.dependencies import require_police
 from app.schemas.incident import AmbulanceStatus, HospitalStatus, IncidentOut, PoliceStatus, RejectReport, TrafficStatus
 from app.schemas.response import NearbyFacility, ResponseUpdate, StatusUpdate, VoiceUpdate
@@ -83,7 +83,7 @@ def apply_response_updates(
 def update_police(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db), user: User = Depends(require_police)) -> Incident:
     incident = get_incident(db, incident_id)
     apply_response_updates(db, incident, {"police_status": payload.status}, payload.message, actor=user)
-    return get_incident(db, incident_id)
+    return police_view(db, [get_incident(db, incident_id)])[0]
 
 
 @router.post("/incidents/{incident_id}/ambulance", response_model=IncidentOut)
@@ -100,7 +100,7 @@ def update_hospital(incident_id: str, payload: StatusUpdate, db: Session = Depen
 def update_traffic(incident_id: str, payload: StatusUpdate, db: Session = Depends(get_db), user: User = Depends(require_police)) -> Incident:
     incident = get_incident(db, incident_id)
     apply_response_updates(db, incident, {"traffic_status": payload.status}, payload.message, actor=user)
-    return get_incident(db, incident_id)
+    return police_view(db, [get_incident(db, incident_id)])[0]
 
 
 @router.patch("/incidents/{incident_id}/response", response_model=IncidentOut)
@@ -113,7 +113,7 @@ def update_response(incident_id: str, payload: ResponseUpdate, db: Session = Dep
         {key: value for key, value in payload.model_dump().items() if key.endswith("_status")},
         payload.message, payload.hospital_name, actor=user,
     )
-    return get_incident(db, incident_id)
+    return police_view(db, [get_incident(db, incident_id)])[0]
 
 
 @router.post("/incidents/{incident_id}/voice-update", response_model=IncidentOut)
@@ -128,7 +128,7 @@ def voice_update(incident_id: str, payload: VoiceUpdate, db: Session = Depends(g
     if not any(getattr(incident, field) != old for field, old in before.items()) and payload.transcript:
         add_event(db, incident, "OFFICER_VOICE_UPDATE", payload.transcript)
         db.commit()
-    return get_incident(db, incident_id)
+    return police_view(db, [get_incident(db, incident_id)])[0]
 
 
 @router.post("/incidents/{incident_id}/verify", response_model=IncidentOut)
@@ -138,7 +138,7 @@ def verify_report(incident_id: str, db: Session = Depends(get_db), user: User = 
     ensure_open(incident)
     mark_verified(db, incident, user)
     db.commit()
-    return get_incident(db, incident_id)
+    return police_view(db, [get_incident(db, incident_id)])[0]
 
 
 @router.post("/incidents/{incident_id}/reject", response_model=IncidentOut)
@@ -148,7 +148,7 @@ def reject_report(
     """Close a false or duplicate report; any hospital pre-alert is withdrawn."""
     incident = get_incident(db, incident_id)
     if incident.verification_status == "REJECTED":
-        return incident
+        return police_view(db, [incident])[0]
     if incident.verification_status == "VERIFIED":
         raise HTTPException(status_code=409, detail="A verified report can't be rejected; resolve it instead")
     incident.verification_status = "REJECTED"
@@ -161,7 +161,7 @@ def reject_report(
     if incident.status != "RESOLVED":
         incident.status = "RESOLVED"
     db.commit()
-    return get_incident(db, incident_id)
+    return police_view(db, [get_incident(db, incident_id)])[0]
 
 
 @router.post("/incidents/{incident_id}/request-hospital", response_model=IncidentOut)
@@ -182,7 +182,7 @@ def request_hospital(
         db.commit()
         raise HTTPException(status_code=409, detail="No active hospital with a known location is available")
     notify_hospital(email_service, incident, candidate)
-    return get_incident(db, incident_id)
+    return police_view(db, [get_incident(db, incident_id)])[0]
 
 
 @router.post("/incidents/{incident_id}/resolve", response_model=IncidentOut)
@@ -192,7 +192,7 @@ def resolve_incident(incident_id: str, db: Session = Depends(get_db), _: User = 
         incident.status = "RESOLVED"
         add_event(db, incident, "INCIDENT_RESOLVED", "Incident resolved")
         db.commit()
-    return get_incident(db, incident_id)
+    return police_view(db, [get_incident(db, incident_id)])[0]
 
 
 @router.get("/facilities/nearby", response_model=list[NearbyFacility])

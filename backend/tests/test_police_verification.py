@@ -105,3 +105,28 @@ def test_witness_tracking_shows_verification(client):
     body = client.get(f"/api/incidents/{incident_id}/guest-tracking", headers={"X-Guest-Tracking-Token": token}).json()
     assert body["verification_status"] == "VERIFIED"
     assert "Police verified the report" in [e["message"] for e in body["timeline"]]
+
+
+def test_police_see_witness_contact_to_call_back(client):
+    incident_id = report(client, injury=False, email="callme@example.com")["incident_id"]
+    detail = police_call(client, "GET", f"/api/incidents/{incident_id}").json()
+    assert detail["witness"] == {"name": "Witness", "phone": "+15555550123"}
+    listed = next(i for i in police_call(client, "GET", "/api/incidents").json() if i["id"] == incident_id)
+    assert listed["witness"]["phone"] == "+15555550123"
+    # Still there after a police action (the screen keeps showing it).
+    verified = police_call(client, "POST", f"/api/incidents/{incident_id}/verify").json()
+    assert verified["witness"]["name"] == "Witness"
+
+
+def test_witness_contact_is_police_only(client):
+    hospital = create_hospital(client)
+    _, hospital_headers = create_hospital_user(client, hospital["id"])
+    incident_id = report(client, injury=True, email="private@example.com")["incident_id"]
+    admin_detail = client.get(f"/api/incidents/{incident_id}", headers=client.admin_headers).json()
+    assert admin_detail["witness"] is None
+    assert all(i["witness"] is None for i in client.get("/api/incidents", headers=client.admin_headers).json())
+    hospital_detail = client.get(f"/api/hospital/incidents/{incident_id}", headers=hospital_headers).json()
+    assert hospital_detail.get("witness") is None
+    assert "+15555550123" not in str(hospital_detail) and "private@example.com" not in str(hospital_detail)
+    accepted = client.post(f"/api/hospital/incidents/{incident_id}/accept", headers=hospital_headers, json={}).json()
+    assert accepted.get("witness") is None
