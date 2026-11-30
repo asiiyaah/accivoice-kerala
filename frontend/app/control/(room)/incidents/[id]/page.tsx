@@ -12,6 +12,7 @@ import VerificationPanel, { VerificationChip, WitnessContact } from "@/component
 import { PageHeader, Panel, PriorityTag } from "@/components/control/ui";
 import { policeOnly, rejectReport, requestHospital, resolveIncident, updateResponse, verifyReport, voiceUpdate } from "@/lib/api";
 import { parseVoiceUpdate } from "@/lib/mock";
+import { type PlannedStep, type PoliceAction, type Skipped, planPoliceActions } from "@/lib/voice-commands";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
 import { useIncident, useNow } from "@/lib/hooks";
 import type { Incident, ResponseUpdate } from "@/types/incident";
@@ -288,6 +289,8 @@ function OfficerVoiceUpdate({ id, current, onDone }: { id: string; current: Inci
   const [result, setResult] = useState<string | null>(null);
   /** What the system understood, shown for confirmation before anything changes. */
   const [preview, setPreview] = useState<{ field: string; from: string; to: string }[] | null>(null);
+  /** Spoken commands (verify, request hospital, close) that will run on confirm. */
+  const [plan, setPlan] = useState<{ steps: PlannedStep<PoliceAction>[]; skipped: Skipped[] }>({ steps: [], skipped: [] });
   const onSpeech = useCallback((t: string) => {
     setText(t);
     setPreview(null);
@@ -298,6 +301,7 @@ function OfficerVoiceUpdate({ id, current, onDone }: { id: string; current: Inci
     setResult(null);
     // Police may only change police and traffic; hospital & ambulance are the hospital's.
     const parsed = policeOnly(parseVoiceUpdate(text));
+    setPlan(planPoliceActions(text, current));
     setPreview(
       Object.entries(parsed)
         .filter(([k, v]) => k.endsWith("_status") && v !== current[k as keyof Incident])
@@ -308,13 +312,20 @@ function OfficerVoiceUpdate({ id, current, onDone }: { id: string; current: Inci
   async function confirm() {
     if (busy) return;
     setBusy(true);
+    const has = (a: PoliceAction) => plan.steps.some((s) => s.step === a);
     try {
+      // Order matters: verify first, then statuses (and the words, logged), then a hospital, then close.
+      if (has("verify")) onDone(await verifyReport(id));
       const { applied, incident } = await voiceUpdate(id, text);
-      onDone(incident);
-      const n = Object.keys(applied).filter((k) => k.endsWith("_status")).length;
-      setResult(n ? `Applied ${n} update${n > 1 ? "s" : ""} and logged the officer's words.` : "Logged to the timeline.");
+      let latest = incident;
+      if (has("request-hospital")) latest = await requestHospital(id);
+      if (has("resolve")) latest = await resolveIncident(id);
+      onDone(latest);
+      const n = Object.keys(applied).filter((k) => k.endsWith("_status")).length + plan.steps.length;
+      setResult(n ? `Done: ${n} action${n > 1 ? "s" : ""}, and the officer's words were logged.` : "Logged to the timeline.");
       setText("");
       setPreview(null);
+      setPlan({ steps: [], skipped: [] });
     } catch (e) {
       setResult(e instanceof Error ? e.message : "Voice update failed");
     } finally {
@@ -323,7 +334,7 @@ function OfficerVoiceUpdate({ id, current, onDone }: { id: string; current: Inci
   }
 
   return (
-    <Panel title="Officer voice update" right={<span className="hidden text-[11px] text-white/40 sm:inline">Speak, check, confirm</span>}>
+    <Panel title="Voice commands & updates" right={<span className="hidden text-[11px] text-white/40 sm:inline">Speak, check, confirm</span>}>
       <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
         <VoiceButton size="md" tone="dark" lang="en-IN" onTranscript={onSpeech} label="Speak update" />
         <div className="w-full flex-1 space-y-3">
@@ -334,7 +345,7 @@ function OfficerVoiceUpdate({ id, current, onDone }: { id: string; current: Inci
               setPreview(null);
             }}
             rows={2}
-            placeholder="“Police team has reached the location. Traffic is being diverted.”"
+            placeholder="“Verify report, dispatch police and start diversion” — or any update, e.g. “Police team has reached the location.”"
             aria-describedby="officer-wispr-hint"
             className="w-full resize-none rounded-xl border border-night-line bg-night p-3 text-sm outline-none placeholder:text-white/25 focus:border-hazard"
           />
@@ -359,18 +370,42 @@ function OfficerVoiceUpdate({ id, current, onDone }: { id: string; current: Inci
           ) : (
             <div className="rounded-xl border border-hazard/40 bg-hazard/5 p-3" aria-live="polite">
               <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-hazard">Understood</p>
-              {preview.length ? (
+              {preview.length || plan.steps.length ? (
                 <ul className="mt-2 space-y-1 text-sm">
+                  {plan.steps
+                    .filter((s) => s.step === "verify")
+                    .map((s) => (
+                      <li key={s.step}>
+                        <b className="text-emerald-300">✓ {s.label}</b>
+                      </li>
+                    ))}
                   {preview.map((c) => (
                     <li key={c.field}>
                       <b>{c.field}</b> <span className="text-white/45">{statusLabel(c.from)} →</span>{" "}
                       <b className="text-sky-300">{statusLabel(c.to)}</b>
                     </li>
                   ))}
+                  {plan.steps
+                    .filter((s) => s.step !== "verify")
+                    .map((s) => (
+                      <li key={s.step}>
+                        <b className="text-emerald-300">✓ {s.label}</b>
+                      </li>
+                    ))}
                 </ul>
               ) : (
-                <p className="mt-1 text-sm text-white/70">No status change recognised — it will be logged as a note.</p>
+                <p className="mt-1 text-sm text-white/70">No command recognised — it will be logged as a note.</p>
               )}
+              {plan.skipped.length > 0 && (
+                <ul className="mt-2 space-y-0.5 text-xs text-white/50">
+                  {plan.skipped.map((s) => (
+                    <li key={s.label}>
+                      Skipped: {s.label} — {s.why}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-2 text-xs text-white/45">Nothing changes until you confirm. Rejecting a report stays a button.</p>
               <div className="mt-3 flex justify-end gap-2">
                 <button type="button" onClick={() => setPreview(null)} className="px-3 py-2 text-sm font-semibold text-white/60">
                   Edit
