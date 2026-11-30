@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useCallback, useState } from "react";
+import VoiceButton from "@/components/VoiceButton";
 import Icon from "@/components/Icon";
 import { STAGES } from "@/components/ServiceTracker";
 import LocationCard from "@/components/control/LocationCard";
@@ -13,6 +14,7 @@ import { PageHeader, Panel, PriorityTag, StatusText } from "@/components/control
 import { type AmbulanceAction, USE_MOCK, ambulanceAction, hospitalDecision } from "@/lib/api";
 import { cap, clock, statusLabel, timeAgo } from "@/lib/format";
 import { useHospitalIncident, useHospitalName, useNearby, useNow } from "@/lib/hooks";
+import { type HospitalStep, type PlannedStep, type Skipped, planHospitalSteps } from "@/lib/voice-commands";
 import type { Incident } from "@/types/incident";
 
 export default function HospitalIncident() {
@@ -167,6 +169,15 @@ export default function HospitalIncident() {
               </Note>
             )}
           </Panel>
+
+          {!resolved && status !== "WITHDRAWN" && status !== "DECLINED" && (
+            <HospitalVoiceCommands
+              incident={incident}
+              hospital={hospital}
+              focus={focus}
+              onDone={(i) => setData(i)}
+            />
+          )}
 
           <Panel title="As reported by the witness" right={<span className="text-[11px] text-white/40">Not a medical assessment</span>}>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-3">
@@ -334,5 +345,136 @@ function Fact({ k, v, alert }: { k: string; v: string; alert?: boolean }) {
       <dt className="text-[11px] text-white/45">{k}</dt>
       <dd className={`mt-0.5 font-semibold ${alert ? "text-red-300" : ""}`}>{v}</dd>
     </div>
+  );
+}
+
+
+/**
+ * Hospital desk by voice (Wispr Flow or the mic): "Accept patient, dispatch nearest ambulance",
+ * "Patient on board", "Patient received". Shows what it understood; runs only on confirm, in order.
+ * Declining stays a button.
+ */
+function HospitalVoiceCommands({
+  incident,
+  hospital,
+  focus,
+  onDone,
+}: {
+  incident: Incident;
+  hospital: string;
+  focus: [number, number] | null;
+  onDone: (i: Incident) => void;
+}) {
+  const [text, setText] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
+  const [plan, setPlan] = useState<{ steps: PlannedStep<HospitalStep>[]; skipped: Skipped[] } | null>(null);
+  const nearest = (useNearby(focus, "ambulance", 1) ?? [])[0];
+  const onSpeech = useCallback((t: string) => {
+    setText(t);
+    setPlan(null);
+  }, []);
+
+  async function confirm() {
+    if (busy || !plan) return;
+    setBusy(true);
+    try {
+      let latest = incident;
+      for (const { step } of plan.steps) {
+        latest =
+          step === "accept"
+            ? await hospitalDecision(incident.id, hospital, true)
+            : await ambulanceAction(incident.id, hospital, step, step === "dispatch" ? nearest?.name : undefined);
+      }
+      onDone(latest);
+      setResult(plan.steps.length ? `Done: ${plan.steps.map((s) => s.label.toLowerCase()).join(" · ")}.` : null);
+      setText("");
+      setPlan(null);
+    } catch (e) {
+      setResult(e instanceof Error ? e.message : "Voice command failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Panel title="Voice commands" right={<span className="hidden text-[11px] text-white/40 sm:inline">Speak, check, confirm</span>}>
+      <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
+        <VoiceButton size="md" tone="dark" lang="en-IN" onTranscript={onSpeech} label="Speak command" />
+        <div className="w-full flex-1 space-y-3">
+          <textarea
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              setPlan(null);
+            }}
+            rows={2}
+            aria-describedby="hospital-wispr-hint"
+            placeholder="“Accept patient, dispatch nearest ambulance” · “Patient on board” · “Patient received”"
+            className="w-full resize-none rounded-xl border border-night-line bg-night p-3 text-sm outline-none placeholder:text-white/25 focus:border-hazard"
+          />
+          <p id="hospital-wispr-hint" className="-mt-1.5 flex items-start gap-1.5 text-xs text-white/45">
+            <Icon name="mic" className="mt-px h-3.5 w-3.5 shrink-0 text-hazard" />
+            Click the box and hold your Wispr Flow key to dictate (Fn on Mac, Ctrl + Win on Windows) — or tap the mic.
+          </p>
+          {plan === null ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-xs text-white/55" aria-live="polite">{result}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setResult(null);
+                  setPlan(planHospitalSteps(text, incident));
+                }}
+                disabled={!text.trim()}
+                className="shrink-0 rounded-xl bg-white px-4 py-2 text-sm font-bold text-night disabled:opacity-40"
+              >
+                Check command
+              </button>
+            </div>
+          ) : (
+            <div className="rounded-xl border border-hazard/40 bg-hazard/5 p-3" aria-live="polite">
+              <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-hazard">Understood</p>
+              {plan.steps.length ? (
+                <ol className="mt-2 space-y-1 text-sm">
+                  {plan.steps.map((s, i) => (
+                    <li key={s.step}>
+                      <span className="text-white/45">{i + 1}.</span>{" "}
+                      <b className="text-emerald-300">{s.label}</b>
+                      {s.step === "dispatch" && nearest && <span className="text-white/45"> — {nearest.name}</span>}
+                    </li>
+                  ))}
+                </ol>
+              ) : (
+                <p className="mt-1 text-sm text-white/70">No command it can run right now.</p>
+              )}
+              {plan.skipped.length > 0 && (
+                <ul className="mt-2 space-y-0.5 text-xs text-white/50">
+                  {plan.skipped.map((s) => (
+                    <li key={s.label}>
+                      Skipped: {s.label} — {s.why}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <p className="mt-2 text-xs text-white/45">Nothing changes until you confirm. Declining stays a button.</p>
+              <div className="mt-3 flex justify-end gap-2">
+                <button type="button" onClick={() => setPlan(null)} className="px-3 py-2 text-sm font-semibold text-white/60">
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={confirm}
+                  disabled={busy || !plan.steps.length}
+                  className="rounded-xl bg-white px-4 py-2 text-sm font-bold text-night disabled:opacity-40"
+                >
+                  {busy ? "Applying…" : "Confirm"}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
+    </Panel>
   );
 }
