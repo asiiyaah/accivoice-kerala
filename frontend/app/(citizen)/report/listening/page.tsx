@@ -91,13 +91,13 @@ export default function Listening() {
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
 
   return (
-    <div className="fixed inset-0 overflow-y-auto bg-night text-white">
+    <main className="relative flex flex-1 flex-col">
       {showWisprHint && (
         <div
           role="status"
           // Keep focus in the text box: Wispr Flow types into whatever is focused.
           onMouseDown={(e) => e.preventDefault()}
-          className="fixed inset-x-0 top-20 z-30 mx-auto w-[calc(100%-2rem)] max-w-sm animate-rise overflow-hidden rounded-2xl border border-hazard/60 bg-night-2 shadow-[0_18px_40px_-12px_rgb(0_0_0/0.8)]"
+          className="absolute inset-x-0 top-16 z-30 mx-auto w-full max-w-sm animate-rise overflow-hidden rounded-2xl border border-hazard/60 bg-ink text-white shadow-[0_18px_40px_-12px_rgb(23_20_15/0.55)]"
         >
           <div className="hazard h-1.5" aria-hidden />
           <div className="flex gap-3 p-4">
@@ -124,23 +124,23 @@ export default function Listening() {
           </div>
         </div>
       )}
-      <main className="mx-auto flex min-h-dvh w-full max-w-md flex-col px-5 pb-6 pt-4">
+      <div className="flex flex-1 flex-col">
         <ReportHeader
           back={{ href: "/report" }}
           step={0}
-          tone="dark"
+          hideLang
           right={<LangToggle lang={lang} onChange={setLang} disabled={micOn} />}
         />
 
         <section className="mt-8 flex flex-1 flex-col">
           <div className="flex items-center justify-between">
             <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em]">
-              <span className={`h-2 w-2 rounded-full ${active ? "animate-pulse bg-signal" : "bg-white/30"}`} />
-              <span className={active ? "text-white" : "text-white/50"}>
+              <span className={`h-2 w-2 rounded-full ${active ? "animate-pulse bg-signal" : "bg-ink/25"}`} />
+              <span className={active ? "text-ink" : "text-ink-3"}>
                 {busy ? t("listen.understanding") : active ? t("listen.listening") : t("listen.ready")}
               </span>
             </p>
-            <p className="font-mono text-xs text-white/40">
+            <p className="font-mono text-xs text-ink-3">
               {micOn ? clock : words === 1 ? t("listen.word") : t("listen.words", { n: words })}
             </p>
           </div>
@@ -163,30 +163,30 @@ export default function Listening() {
               pulse();
             }}
             placeholder={t("listen.placeholder")}
-            className="mt-5 min-h-44 flex-1 resize-none bg-transparent font-display text-[22px] leading-snug text-white caret-signal outline-none placeholder:text-white/25"
+            className="mt-5 min-h-44 flex-1 resize-none bg-transparent font-display text-[22px] leading-snug text-ink caret-signal outline-none placeholder:text-ink-3/50"
           />
 
           {!micSupported && !showWisprHint && (
-            <p className="mt-2 flex items-start gap-2 rounded-xl border border-night-line bg-night-2 px-3 py-2.5 text-xs leading-relaxed text-white/55">
-              <Icon name="mic" className="mt-px h-3.5 w-3.5 shrink-0 text-hazard" />
+            <p className="mt-2 flex items-start gap-2 rounded-xl border border-line bg-card px-3 py-2.5 text-xs leading-relaxed text-ink-2">
+              <Icon name="mic" className="mt-px h-3.5 w-3.5 shrink-0 text-signal" />
               <span>{t("voice.unsupported")}</span>
             </p>
           )}
 
           {error && (
-            <div role="alert" className="mt-3 rounded-xl bg-signal/15 p-3 text-sm font-medium text-red-200">
+            <div role="alert" className="mt-3 rounded-xl bg-signal-soft p-3 text-sm font-medium text-signal-deep">
               <p>{needsSignIn ? t("listen.signInNeeded") : error}</p>
               {needsSignIn && (
                 <>
-                  <p className="mt-1 text-red-200/80">{t("listen.kept")}</p>
+                  <p className="mt-1 opacity-80">{t("listen.kept")}</p>
                   <div className="mt-2.5 flex gap-2">
                     <Link
                       href="/login?next=/report/listening"
-                      className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-night"
+                      className="rounded-lg bg-ink px-3 py-2 text-xs font-bold text-white"
                     >
                       {t("common.signIn")}
                     </Link>
-                    <Link href="/create-account" className="rounded-lg border border-white/30 px-3 py-2 text-xs font-bold text-white">
+                    <Link href="/create-account" className="rounded-lg border border-ink/30 px-3 py-2 text-xs font-bold text-ink">
                       {t("listen.createAccount")}
                     </Link>
                     <a href="tel:112" className="ml-auto rounded-lg bg-signal px-3 py-2 text-xs font-bold text-white">
@@ -202,7 +202,6 @@ export default function Listening() {
         <div className="mt-6 flex items-center gap-4">
           <VoiceButton
             size="md"
-            tone="dark"
             lang={lang}
             onTranscript={onTranscript}
             onListeningChange={onListeningChange}
@@ -211,7 +210,7 @@ export default function Listening() {
             type="button"
             onClick={submit}
             disabled={!text.trim() || busy}
-            className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-signal py-[18px] text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.22)] transition active:translate-y-px disabled:bg-night-line disabled:text-white/35 disabled:shadow-none"
+            className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-signal py-[18px] text-lg font-bold text-white shadow-[inset_0_-4px_0_rgb(0_0_0/0.22)] transition active:translate-y-px disabled:bg-paper-2 disabled:text-ink-3 disabled:shadow-none"
           >
             {busy ? (
               <>
@@ -231,13 +230,13 @@ export default function Listening() {
               setText("");
               textRef.current?.focus();
             }}
-            className="mt-3 self-center text-xs font-semibold text-white/40 underline-offset-4 hover:underline"
+            className="mt-3 self-center text-xs font-semibold text-ink-3 underline-offset-4 hover:underline"
           >
             {t("listen.clear")}
           </button>
         )}
-      </main>
-    </div>
+      </div>
+    </main>
   );
 }
 
@@ -260,7 +259,7 @@ function LangToggle({
     { value: "en-IN", label: "English" },
   ];
   return (
-    <div role="radiogroup" aria-label={t("listen.speechLang")} className="flex rounded-full bg-night-2 p-1 text-xs ring-1 ring-night-line">
+    <div role="radiogroup" aria-label={t("listen.speechLang")} className="flex rounded-full bg-card p-1 text-xs ring-1 ring-line">
       {opts.map((o) => (
         <button
           key={o.value}
@@ -270,7 +269,7 @@ function LangToggle({
           disabled={disabled}
           onClick={() => onChange(o.value)}
           className={`rounded-full px-3 py-1.5 font-bold transition ${
-            lang === o.value ? "bg-white text-night" : "text-white/50"
+            lang === o.value ? "bg-ink text-white" : "text-ink-3"
           }`}
         >
           {o.label}

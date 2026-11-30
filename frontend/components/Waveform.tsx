@@ -8,7 +8,7 @@ export default function Waveform({ active }: { active: boolean }) {
         <span
           key={i}
           className={`w-[4px] origin-center rounded-full transition-colors duration-300 ${
-            active ? "animate-wave bg-signal" : "bg-night-line"
+            active ? "animate-wave bg-signal" : "bg-line"
           }`}
           style={{
             height: `${Math.round(h * 100)}%`,
