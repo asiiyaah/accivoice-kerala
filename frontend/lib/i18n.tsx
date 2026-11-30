@@ -492,6 +492,7 @@ const EVENTS_ML: Record<string, string> = {
   "Emergency response is underway": "അടിയന്തര പ്രതികരണം നടക്കുന്നു",
   "Officer update received": "ഉദ്യോഗസ്ഥന്റെ അപ്ഡേറ്റ് ലഭിച്ചു",
   "Incident resolved": "സംഭവം പരിഹരിച്ചു",
+  "Incident resolved — closed without police attendance": "സംഭവം പരിഹരിച്ചു — പോലീസ് സ്ഥലത്ത് പോകേണ്ടി വന്നില്ല",
   "Police verified the report": "പോലീസ് റിപ്പോർട്ട് സ്ഥിരീകരിച്ചു",
   "Patient is being taken to hospital": "പരിക്കേറ്റയാളെ ആശുപത്രിയിലേക്ക് കൊണ്ടുപോകുന്നു",
   "Patient handed over at the hospital": "പരിക്കേറ്റയാളെ ആശുപത്രിയിൽ ഏൽപ്പിച്ചു",

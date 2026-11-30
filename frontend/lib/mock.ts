@@ -902,10 +902,14 @@ export async function mockResolve(id: string): Promise<Incident> {
   await delay(300);
   const all = load();
   const inc = mustGet(all, id);
+  ensureOpen(inc);
   const now = new Date().toISOString();
+  markVerified(inc, now);
   inc.status = "RESOLVED";
   inc.updated_at = now;
-  inc.timeline!.push({ time: now, event: "Incident resolved", actor: "Control room" });
+  // Minor accidents (no injury, road clear) are often closed without sending officers.
+  const text = inc.police_status === "PENDING" ? "Incident resolved — closed without police attendance" : "Incident resolved";
+  inc.timeline!.push({ time: now, event: text, actor: "Control room", code: "INCIDENT_RESOLVED" });
   save(all);
   return inc;
 }

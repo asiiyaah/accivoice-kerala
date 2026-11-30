@@ -202,8 +202,11 @@ function Back() {
  */
 function ClosingChecklist({ incident: i, busy, onResolve }: { incident: Incident; busy: boolean; onResolve: () => void }) {
   const needsMedical = i.injury_reported || !["NOT_REQUIRED"].includes(String(i.ambulance_status));
+  // Officers attend injury accidents and blocked roads (or once dispatched). A minor accident —
+  // no injury, road clear — can be closed after verification without sending anyone.
+  const policeNeeded = i.injury_reported || i.road_blocked || i.police_status !== "PENDING";
   const items = [
-    { label: "Police on scene", done: i.police_status === "ARRIVED" },
+    ...(policeNeeded ? [{ label: "Police on scene", done: i.police_status === "ARRIVED" }] : []),
     ...(needsMedical
       ? [{ label: "Patient handed over at the hospital", done: i.ambulance_status === "AT_HOSPITAL" }]
       : []),
@@ -223,8 +226,14 @@ function ClosingChecklist({ incident: i, busy, onResolve }: { incident: Incident
   return (
     <section className="mb-6 flex flex-col gap-3 rounded-2xl border border-emerald-500/40 bg-emerald-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="text-sm text-emerald-100">
-        <p className="font-display text-lg font-bold text-emerald-300">Ready to close — every responder is done</p>
-        <p className="mt-0.5 text-emerald-100/80">{items.map((x) => x.label).join(" · ")}</p>
+        <p className="font-display text-lg font-bold text-emerald-300">
+          {items.length ? "Ready to close — every responder is done" : "Ready to close — minor, no attendance needed"}
+        </p>
+        <p className="mt-0.5 text-emerald-100/80">
+          {items.length
+            ? items.map((x) => x.label).join(" · ")
+            : "No injury and the road is clear, so officers don't need to go. Closing records it as closed without police attendance."}
+        </p>
       </div>
       <button
         type="button"
