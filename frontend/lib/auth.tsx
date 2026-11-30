@@ -32,7 +32,7 @@ export const USE_MOCK_AUTH = USE_MOCK;
 export const MIN_PASSWORD = 8;
 
 /** Staff passwords (police, hospital, admins) — same rule as admin-issued ones. */
-export const STAFF_PASSWORD_MIN = 12;
+export const STAFF_PASSWORD_MIN = 6;
 
 /**
  * Live: staff must replace an admin-issued password until their Supabase identity is
