@@ -150,3 +150,21 @@ def test_ambulance_steps_must_follow_in_order_through_handover(client):
     guest = client.get(f"/api/incidents/{incident_id}/guest-tracking", headers={"X-Guest-Tracking-Token": token}).json()
     messages = [e["message"] for e in guest["timeline"]]
     assert "Patient is being taken to hospital" in messages and "Patient handed over at the hospital" in messages
+
+
+def test_minor_report_can_close_without_police_attendance(client):
+    incident_id = report(client, injury=False, email="minor@example.com")["incident_id"]
+    police_call(client, "POST", f"/api/incidents/{incident_id}/verify")
+    closed = police_call(client, "POST", f"/api/incidents/{incident_id}/resolve").json()
+    assert closed["status"] == "RESOLVED"
+    assert closed["timeline"][-1]["message"] == "Incident resolved — closed without police attendance"
+
+
+def test_attended_incident_resolves_normally_and_rejected_cannot_resolve(client):
+    attended = report(client, injury=True, email="attended@example.com")["incident_id"]
+    police_call(client, "POST", f"/api/incidents/{attended}/police", json={"status": "DISPATCHED"})
+    closed = police_call(client, "POST", f"/api/incidents/{attended}/resolve").json()
+    assert closed["timeline"][-1]["message"] == "Incident resolved"
+    rejected = report(client, injury=False, email="rej@example.com")["incident_id"]
+    police_call(client, "POST", f"/api/incidents/{rejected}/reject", json={"reason": "DUPLICATE"})
+    assert police_call(client, "POST", f"/api/incidents/{rejected}/resolve").status_code == 409

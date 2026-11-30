@@ -186,11 +186,16 @@ def request_hospital(
 
 
 @router.post("/incidents/{incident_id}/resolve", response_model=IncidentOut)
-def resolve_incident(incident_id: str, db: Session = Depends(get_db), _: User = Depends(require_police)) -> Incident:
+def resolve_incident(incident_id: str, db: Session = Depends(get_db), user: User = Depends(require_police)) -> Incident:
     incident = get_incident(db, incident_id)
+    ensure_open(incident)
     if incident.status != "RESOLVED":
+        # Closing a report is itself a police decision about it.
+        mark_verified(db, incident, user)
         incident.status = "RESOLVED"
-        add_event(db, incident, "INCIDENT_RESOLVED", "Incident resolved")
+        # Minor accidents (no injury, road clear) are often closed without sending officers.
+        message = "Incident resolved" if incident.police_status != "PENDING" else "Incident resolved — closed without police attendance"
+        add_event(db, incident, "INCIDENT_RESOLVED", message, actor=user)
         db.commit()
     return police_view(db, [get_incident(db, incident_id)])[0]
 
