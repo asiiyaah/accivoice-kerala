@@ -335,8 +335,14 @@ function OfficerVoiceUpdate({ id, current, onDone }: { id: string; current: Inci
             }}
             rows={2}
             placeholder="“Police team has reached the location. Traffic is being diverted.”"
+            aria-describedby="officer-wispr-hint"
             className="w-full resize-none rounded-xl border border-night-line bg-night p-3 text-sm outline-none placeholder:text-white/25 focus:border-hazard"
           />
+          <p id="officer-wispr-hint" className="-mt-1.5 flex items-start gap-1.5 text-xs text-white/45">
+            <Icon name="mic" className="mt-px h-3.5 w-3.5 shrink-0 text-hazard" />
+            Click the box and hold your Wispr Flow key to dictate (Fn on Mac, Ctrl + Win on Windows) — or tap the mic.
+            Every update is saved to the timeline.
+          </p>
 
           {preview === null ? (
             <div className="flex items-center justify-between gap-3">
