@@ -10,8 +10,8 @@ from app.services.auth import create_supabase_auth_user, find_confirmed_supabase
 
 def main() -> None:
     password = settings.demo_police_password
-    if not password or len(password) < 12:
-        raise SystemExit("Set DEMO_POLICE_PASSWORD to a value of at least 12 characters before seeding.")
+    if not password or len(password) < 6:
+        raise SystemExit("Set DEMO_POLICE_PASSWORD to a value of at least 6 characters before seeding.")
 
     verify_postgresql_schema()
     with SessionLocal() as db:
