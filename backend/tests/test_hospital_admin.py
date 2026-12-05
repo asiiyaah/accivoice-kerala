@@ -120,10 +120,8 @@ def test_hospital_incident_isolation_acceptance_and_ambulance_progress(client):
     })
     assert report.status_code == 201, report.text
     incident_id = report.json()["incident_id"]
-    assignment = report.json()["hospital"]
-    assert assignment["name"] == "Hospital A"
-    assert assignment["distance_km"] < 1
-    assert "email" not in assignment and "phone" not in assignment
+    assert report.json()["hospital"] is None
+    assert report.json()["hospital_status"] == "NOTIFIED"
     assert [event["event"] for event in report.json()["timeline"]][-2:] == [
         "HOSPITAL_ASSIGNED", "HOSPITAL_NOTIFIED",
     ]
@@ -184,7 +182,9 @@ def test_hospital_incident_isolation_acceptance_and_ambulance_progress(client):
     reporter_progress = client.get(
         f"/api/incidents/{incident_id}", headers=client.reporter_headers
     ).json()
-    assert reporter_progress["hospital"] == assignment
+    assert reporter_progress["hospital"]["name"] == "Hospital A"
+    assert reporter_progress["hospital"]["distance_km"] < 1
+    assert "email" not in reporter_progress["hospital"] and "phone" not in reporter_progress["hospital"]
     assert reporter_progress["hospital_status"] == "ACCEPTED"
     assert reporter_progress["ambulance_status"] == "AT_HOSPITAL"
     assert "transcript" not in reporter_progress
@@ -252,7 +252,7 @@ def test_hospital_decline_reassigns_to_nearest_other_active_hospital(client):
     })
     assert report.status_code == 201, report.text
     incident_id = report.json()["incident_id"]
-    assert report.json()["hospital"]["id"] == original["id"]
+    assert report.json()["hospital"] is None
 
     declined = client.post(
         f"/api/hospital/incidents/{incident_id}/decline",
@@ -325,7 +325,7 @@ def test_hospital_notification_failure_does_not_undo_assignment(client):
         "location": "Kakkanad", "latitude": 10.0123, "longitude": 76.3567, "injury_reported": True,
     })
     assert report.status_code == 201, report.text
-    assert report.json()["hospital"]["id"] == hospital["id"]
+    assert report.json()["hospital"] is None
     with client.testing_session_factory() as db:
         stored = db.get(Incident, report.json()["incident_id"])
         assert stored is not None

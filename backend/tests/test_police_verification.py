@@ -34,7 +34,7 @@ def test_injury_report_pre_alerts_hospital_while_unverified(client):
     hospital = create_hospital(client)
     _, hospital_headers = create_hospital_user(client, hospital["id"])
     body = report(client, injury=True)
-    assert body["hospital"]["id"] == hospital["id"] and body["hospital_status"] == "NOTIFIED"
+    assert body["hospital"] is None and body["hospital_status"] == "NOTIFIED"
     seen = client.get(f"/api/hospital/incidents/{body['incident_id']}", headers=hospital_headers).json()
     assert seen["verification_status"] == "PENDING"
     assert "pre-alerted" in seen["timeline"][-1]["message"]
