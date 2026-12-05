@@ -1,6 +1,6 @@
 # Member 3 Hospital and Ambulance Contracts (Draft)
 
-**Status:** Draft for Member 1 / Member 2 review. This document records the repository baseline and proposes integration boundaries; it is not an agreed API or event schema. Do not implement consumers that expose hospital data before the verification gate is confirmed.
+**Status:** Draft; Member 2's reporter-progress and hospital-visible-data proposal was received on 2026-12-05 and is pending team approval. Member 1's shared contracts remain outstanding. Nothing in this document is a finalized API, database or event contract. Do not implement consumers that expose hospital data before the verification gate is confirmed.
 
 ## Baseline inspected
 
@@ -69,14 +69,32 @@ Route names and schema versions must be agreed before implementation.
 | Driver trip | accept assignment and post ordered trip events | assignment and trip state; driver can act only on their own assignment; event actor/time retained |
 | Location | submit coordinates, accuracy and capture time during active assignment | latest sample and freshness; only authorized hospital/police/report participants can read; stale data explicitly labeled |
 
-## Member 2 reporter contract questions
+## Member 2 reporter-progress and hospital-visible-data proposal
 
-- Which incident status and hospital/dispatch progress fields are safe for reporter tracking?
-- Should a reporter see the assigned hospital before acceptance, and when should hospital identity be exposed?
-- Which notification event and payload are used for requests for more information and hospital/ambulance progress?
-- What reporter evidence fields may be shown to hospital staff, and which remain police-only?
+**Received 2026-12-05 — PENDING TEAM APPROVAL.** These are recorded proposals, not finalized contracts or authorization to change production APIs.
 
-No reporter, transcript, phone, identity document or evidence content should be copied into a driver response or notification unless explicitly required and authorized.
+1. Reporter progress uses an allowlisted view. Proposed verification values: `PENDING`, `VERIFIED`, `REJECTED`; proposed incident values: `REPORTED`, `CONFIRMED`, `RESPONDING`, `RESOLVED`; include only safe police, hospital and ambulance progress.
+2. `ARRIVED` means the ambulance reached the accident scene.
+3. `AT_HOSPITAL` means patient handover at the hospital.
+4. Show hospital identity to reporters only after hospital acceptance.
+5. If a hospital rejects an offer and it is reassigned, reporter progress uses a generic message; do not expose the internal rejection or reassignment reason.
+6. Reporter notifications are driven by Member 1's transactional outbox.
+7. Member 3 must not publish notifications directly to reporters.
+8. After police verification, hospital incident responses contain only care-coordination fields.
+9. Reporter identity documents are never exposed through ordinary hospital incident access.
+10. Reporter contact details remain hidden until the team explicitly agrees on operational necessity and access controls.
+
+### Compatibility issue: hospital identity is currently exposed
+
+The existing reporter response does not match proposal item 4 and requires correction after the team approves the contract:
+
+- `ReporterHospitalSummary` includes hospital ID, name, address, coordinates and distance in `ReporterIncidentProgress` ([backend/app/schemas/incident.py](../../backend/app/schemas/incident.py)); `reporter_progress()` populates it whenever an incident already has an assigned hospital ([backend/app/routes/incidents.py](../../backend/app/routes/incidents.py)).
+- Guest tracking returns `assigned_hospital_name` whenever the incident has a hospital ([backend/app/services/guest_tracking.py](../../backend/app/services/guest_tracking.py)).
+- Injury reports are currently assigned during creation, before police verification, so these reporter views can expose hospital identity before acceptance and even before verification.
+
+Correction must use the agreed reporter allowlist and reveal hospital identity only when the offer is accepted. Keep this compatibility issue separate from the Member 1 hospital verification gate: neither frontend filtering nor a Member 3-only alternate verification check is acceptable.
+
+No reporter transcript, phone, identity document or evidence content should be copied into a driver response or notification unless the team explicitly authorizes the field and access policy.
 
 ## Dependencies and implementation order
 
@@ -92,5 +110,5 @@ No reporter, transcript, phone, identity document or evidence content should be 
 ## Open decisions required before implementation beyond M3-00
 
 - Member 1: organization/hospital identifier; verified event/outbox contract; hospital offer authorization; shared transition service; driver role/membership; permission capabilities; notification and WebSocket authorization.
-- Member 2: reporter progress contract, notification representation and evidence visibility.
+- Member 2: reporter-progress and hospital-visible-data proposal received; pending team approval. Confirm the allowlisted fields/status meanings, post-acceptance hospital identity rule, generic decline/reassignment wording, outbox ownership and care-coordination field list.
 - Product/operations: capacity units and freshness threshold; required capabilities; decline reason policy; trip completion versus return-to-base availability; location sampling and retention policy.
