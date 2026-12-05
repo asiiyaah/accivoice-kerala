@@ -442,7 +442,7 @@ def test_database_url_is_required_and_supports_postgresql_only(monkeypatch):
     assert Settings(_env_file=None).database_url == "postgresql://render-user@localhost/accivoice"
 
     with pytest.raises(ValueError, match="must use PostgreSQL"):
-        build_engine("sqlite://")
+        build_engine("mysql://")
 
     url = "postgresql://render-user@localhost/accivoice"
     assert normalize_database_url(url) == "postgresql+psycopg://render-user@localhost/accivoice"

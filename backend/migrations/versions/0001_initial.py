@@ -157,64 +157,30 @@ def _create_domain_schema() -> None:
 
 def upgrade() -> None:
     bind = op.get_bind()
+    if bind.dialect.name != "postgresql":
+        raise RuntimeError("The AcciVoice schema migration requires PostgreSQL")
+
     existing = set(sa.inspect(bind).get_table_names())
     present = DOMAIN_TABLES & existing
     if present and present != DOMAIN_TABLES:
-        if bind.dialect.name != "sqlite":
-            raise RuntimeError(
-                "The initial migration found a partial PostgreSQL schema. Reconcile it before migrating."
-            )
-        nonempty = [
-            table for table in present
-            if bind.scalar(sa.text(f'SELECT COUNT(*) FROM "{table}"'))
-        ]
-        if nonempty:
-            raise RuntimeError(
-                "The initial migration found a partial SQLite schema containing rows. "
-                "Back it up and reconcile it before migrating."
-            )
-        # Early local prototypes can have only empty incidents/timeline tables.
-        # Replace only an empty partial schema; never discard rows to migrate.
-        for table in (
-            "guest_tracking_credentials", "incident_claims", "incident_events",
-            "incidents", "reporters", "users", "hospitals",
-        ):
-            if table in present:
-                op.drop_table(table)
-        present = set()
+        raise RuntimeError(
+            "The initial migration found a partial PostgreSQL schema. Reconcile it before migrating."
+        )
     if not present:
         _create_domain_schema()
 
-    if bind.dialect.name == "postgresql":
-        op.execute("CREATE SEQUENCE IF NOT EXISTS incident_id_seq START WITH 1001")
-        op.execute(
-            "SELECT setval('incident_id_seq', "
-            "GREATEST(COALESCE(MAX(CAST(SUBSTRING(id FROM 5) AS BIGINT)), 1000), 1000), true) "
-            "FROM incidents"
-        )
-    elif bind.dialect.name == "sqlite":
-        if not sa.inspect(bind).has_table("accivoice_sequences"):
-            op.create_table(
-                "accivoice_sequences",
-                sa.Column("name", sa.String(length=64), primary_key=True),
-                sa.Column("last_value", sa.Integer(), nullable=False),
-            )
-        op.execute(
-            "INSERT INTO accivoice_sequences (name, last_value) "
-            "SELECT 'incident', COALESCE(MAX(CAST(SUBSTR(id, 5) AS INTEGER)), 1000) FROM incidents WHERE 1 "
-            "ON CONFLICT(name) DO UPDATE SET last_value = "
-            "MAX(accivoice_sequences.last_value, excluded.last_value)"
-        )
-    else:
-        raise RuntimeError(f"Unsupported Alembic database dialect: {bind.dialect.name}")
+    op.execute("CREATE SEQUENCE IF NOT EXISTS incident_id_seq START WITH 1001")
+    op.execute(
+        "SELECT setval('incident_id_seq', "
+        "GREATEST(COALESCE(MAX(CAST(SUBSTRING(id FROM 5) AS BIGINT)), 1000), 1000), true) "
+        "FROM incidents"
+    )
 
 
 def downgrade() -> None:
-    bind = op.get_bind()
-    if bind.dialect.name == "sqlite":
-        op.drop_table("accivoice_sequences")
-    elif bind.dialect.name == "postgresql":
-        op.execute("DROP SEQUENCE incident_id_seq")
+    if op.get_bind().dialect.name != "postgresql":
+        raise RuntimeError("The AcciVoice schema migration requires PostgreSQL")
+    op.execute("DROP SEQUENCE incident_id_seq")
     op.drop_table("guest_tracking_credentials")
     op.drop_table("incident_claims")
     op.drop_index("ix_incident_events_incident_id", table_name="incident_events")
