@@ -94,7 +94,11 @@ def get_guest_tracking_response(
         hospital_status=incident.hospital_status,
         traffic_status=incident.traffic_status,
         verification_status=incident.verification_status,
-        assigned_hospital_name=incident.hospital.name if incident.hospital else None,
+        assigned_hospital_name=(
+            incident.hospital.name
+            if incident.hospital is not None and incident.hospital_status == "ACCEPTED"
+            else None
+        ),
         created_at=incident.created_at,
         updated_at=incident.updated_at,
         timeline=timeline,
