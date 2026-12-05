@@ -133,8 +133,9 @@ def create_incident(
         progress.hospital_status = "NOT_REQUIRED"
 
     if nearest_hospital is not None:
-        hospital = nearest_hospital.hospital
-        progress.hospital = _hospital_summary(hospital, nearest_hospital.distance_km)
+        # A pre-alert means the hospital has been contacted, not that it has
+        # accepted the incident. Keep its identity private in reporter progress
+        # until the hospital accepts; a later progress fetch will include it.
         progress.hospital_status = "NOTIFIED"
         progress.updated_at = incident.updated_at
         progress.timeline.extend(
@@ -275,7 +276,7 @@ def _is_claimed_by(db: Session, incident_id: str, user_id: int) -> bool:
 def reporter_progress(incident: Incident) -> ReporterIncidentProgress:
     hospital_summary = None
     hospital = incident.hospital
-    if (
+    if incident.hospital_status == "ACCEPTED" and (
         hospital is not None
         and incident.latitude is not None
         and incident.longitude is not None
