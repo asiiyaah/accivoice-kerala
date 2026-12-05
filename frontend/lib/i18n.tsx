@@ -110,11 +110,11 @@ const STRINGS = {
   "listen.word": { en: "1 word", ml: "1 വാക്ക്" },
   "listen.keepGoing": { en: "Keep going, or tap Done.", ml: "തുടരൂ, അല്ലെങ്കിൽ 'കഴിഞ്ഞു' ടാപ്പ് ചെയ്യൂ." },
   "listen.what": { en: "What happened?", ml: "എന്താണ് സംഭവിച്ചത്?" },
-  "listen.placeholder": { en: "Start speaking — your words appear here…", ml: "സംസാരിച്ചു തുടങ്ങൂ — നിങ്ങളുടെ വാക്കുകൾ ഇവിടെ കാണാം…" },
-  "listen.wisprTitle": { en: "Wispr Flow is built in", ml: "Wispr Flow ഉൾപ്പെടുത്തിയിട്ടുണ്ട്" },
+  "listen.placeholder": { en: "Describe the accident — type or dictate here…", ml: "അപകടം വിവരിക്കൂ — ഇവിടെ ടൈപ്പ് ചെയ്യൂ അല്ലെങ്കിൽ ഡിക്റ്റേറ്റ് ചെയ്യൂ…" },
+  "listen.wisprTitle": { en: "Dictate with Wispr Flow", ml: "Wispr Flow ഉപയോഗിച്ച് ഡിക്റ്റേറ്റ് ചെയ്യൂ" },
   "listen.wisprHow": {
-    en: "Hold your Wispr Flow key and speak — Fn on Mac, Ctrl + Win (or Caps Lock) on Windows. Your words appear here.",
-    ml: "Wispr Flow കീ അമർത്തിപ്പിടിച്ച് സംസാരിക്കൂ — Mac-ൽ Fn, Windows-ൽ Ctrl + Win (അല്ലെങ്കിൽ Caps Lock). വാക്കുകൾ ഇവിടെ എത്തും.",
+    en: "Wispr Flow is a separate dictation app. Keep this text box focused, then hold its dictation key and speak — Fn on Mac, Ctrl + Win (or Caps Lock) on Windows. Your words will appear here.",
+    ml: "Wispr Flow ഒരു വേറിട്ട ഡിക്റ്റേഷൻ ആപ്പാണ്. ഈ ടെക്സ്റ്റ് ബോക്സ് തുറന്നിരിക്കുമ്പോൾ അതിന്റെ കീ അമർത്തിപ്പിടിച്ച് സംസാരിക്കൂ — Mac-ൽ Fn, Windows-ൽ Ctrl + Win (അല്ലെങ്കിൽ Caps Lock). നിങ്ങളുടെ വാക്കുകൾ ഇവിടെ എത്തും.",
   },
   "listen.wisprNo": { en: "No Wispr Flow? Tap the mic below.", ml: "Wispr Flow ഇല്ലേ? താഴെയുള്ള മൈക്കിൽ ടാപ്പ് ചെയ്യൂ." },
   "listen.wisprNoMic": {
@@ -122,11 +122,11 @@ const STRINGS = {
     ml: "Wispr Flow ഇല്ലേ? മൈക്കിനായി ഈ പേജ് Chrome-ലോ Edge-ലോ തുറക്കൂ, അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യൂ.",
   },
   "listen.wisprOk": { en: "Got it", ml: "ശരി" },
-  "home.wispr": { en: "Works with Wispr Flow", ml: "Wispr Flow-ൽ പ്രവർത്തിക്കും" },
+  "home.wispr": { en: "Dictate here with Wispr Flow", ml: "Wispr Flow ഉപയോഗിച്ച് ഇവിടെ ഡിക്റ്റേറ്റ് ചെയ്യൂ" },
   "listen.wisprQ": { en: "Using Wispr Flow?", ml: "Wispr Flow ഉപയോഗിക്കുന്നുണ്ടോ?" },
   "listen.wisprA": {
-    en: "Hold your dictation key and speak — the text lands here. Otherwise, tap the mic.",
-    ml: "ഡിക്റ്റേഷൻ കീ അമർത്തിപ്പിടിച്ച് സംസാരിക്കൂ — വാക്കുകൾ ഇവിടെ എത്തും. അല്ലെങ്കിൽ മൈക്ക് ടാപ്പ് ചെയ്യൂ.",
+    en: "Wispr Flow is a separate dictation app: hold its key and speak to type here. Or use the browser microphone below.",
+    ml: "Wispr Flow വേറിട്ട ഡിക്റ്റേഷൻ ആപ്പാണ്: അതിന്റെ കീ അമർത്തിപ്പിടിച്ച് സംസാരിച്ചാൽ ഇവിടെ എഴുതപ്പെടും. അല്ലെങ്കിൽ താഴെയുള്ള ബ്രൗസർ മൈക്ക് ഉപയോഗിക്കൂ.",
   },
   "listen.done": { en: "Done speaking", ml: "സംസാരിച്ചു കഴിഞ്ഞു" },
   "listen.understandingDots": { en: "Understanding…", ml: "മനസ്സിലാക്കുന്നു…" },
@@ -143,13 +143,13 @@ const STRINGS = {
   "listen.speechLang": { en: "Speech language", ml: "സംസാര ഭാഷ" },
 
   // ---- voice button
-  "voice.tap": { en: "Tap to speak", ml: "സംസാരിക്കാൻ ടാപ്പ് ചെയ്യൂ" },
-  "voice.listening": { en: "Listening — tap to stop", ml: "കേൾക്കുന്നു — നിർത്താൻ ടാപ്പ് ചെയ്യൂ" },
-  "voice.start": { en: "Start speaking", ml: "സംസാരിച്ചു തുടങ്ങൂ" },
+  "voice.tap": { en: "Use browser mic", ml: "ബ്രൗസർ മൈക്ക് ഉപയോഗിക്കുക" },
+  "voice.listening": { en: "Browser mic listening — tap to stop", ml: "ബ്രൗസർ മൈക്ക് കേൾക്കുന്നു — നിർത്താൻ ടാപ്പ് ചെയ്യൂ" },
+  "voice.start": { en: "Start browser speech-to-text", ml: "ബ്രൗസറിലെ ശബ്ദ-ടെക്സ്റ്റ് ആരംഭിക്കുക" },
   "voice.stop": { en: "Stop listening", ml: "കേൾക്കൽ നിർത്തൂ" },
   "voice.unsupported": {
-    en: "No voice input in this browser — use Wispr Flow, open in Chrome or Edge, or type.",
-    ml: "ഈ ബ്രൗസറിൽ വോയ്‌സ് ഇൻപുട്ട് ഇല്ല — Wispr Flow ഉപയോഗിക്കൂ, Chrome-ലോ Edge-ലോ തുറക്കൂ, അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യൂ.",
+    en: "Browser speech-to-text isn't available here. Use Wispr Flow to dictate into the text box, open this page in Chrome or Edge, or type.",
+    ml: "ഈ ബ്രൗസറിൽ ശബ്ദം ടെക്സ്റ്റാക്കൽ ലഭ്യമല്ല. ടെക്സ്റ്റ് ബോക്സിലേക്ക് ഡിക്റ്റേറ്റ് ചെയ്യാൻ Wispr Flow ഉപയോഗിക്കൂ, Chrome-ലോ Edge-ലോ ഈ പേജ് തുറക്കൂ, അല്ലെങ്കിൽ ടൈപ്പ് ചെയ്യൂ.",
   },
   "voice.denied": { en: "Microphone permission denied", ml: "മൈക്രോഫോൺ അനുമതി ലഭിച്ചില്ല" },
   "voice.retry": { en: "Couldn't hear that — try again", ml: "കേൾക്കാനായില്ല — വീണ്ടും ശ്രമിക്കൂ" },
@@ -221,8 +221,8 @@ const STRINGS = {
   "details.email": { en: "Email", ml: "ഇമെയിൽ" },
   "details.emailHint": { en: "We'll send your tracking link here", ml: "ട്രാക്കിംഗ് ലിങ്ക് ഇവിടേക്ക് അയയ്ക്കും" },
   "details.voiceHint": {
-    en: "Missed one? Tap again and say just that. With Wispr Flow, hold your key and speak into any field.",
-    ml: "ഒന്ന് വിട്ടുപോയോ? വീണ്ടും ടാപ്പ് ചെയ്ത് അത് മാത്രം പറയൂ. Wispr Flow ഉണ്ടെങ്കിൽ, കീ അമർത്തിപ്പിടിച്ച് ഏത് ഫീൽഡിലും പറയൂ.",
+    en: "Missed one? Use the browser mic again and say just that. Wispr Flow is a separate app; hold its key and dictate into any focused field.",
+    ml: "ഒന്ന് വിട്ടുപോയോ? ബ്രൗസർ മൈക്ക് വീണ്ടും ഉപയോഗിച്ച് അത് മാത്രം പറയൂ. Wispr Flow വേറിട്ട ആപ്പാണ്; അതിന്റെ കീ അമർത്തിപ്പിടിച്ച് ഫോക്കസ് ചെയ്ത ഫീൽഡിലേക്ക് ഡിക്റ്റേറ്റ് ചെയ്യൂ.",
   },
   "details.sayAll": { en: "Say all your details", ml: "എല്ലാ വിവരങ്ങളും ഒരുമിച്ച് പറയൂ" },
   "details.sayAllEg": {
