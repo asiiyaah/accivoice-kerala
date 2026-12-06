@@ -3,8 +3,9 @@
 import { useT } from "@/lib/i18n";
 /**
  * Basic mic button using the browser Web Speech API.
- * Primary voice input is Wispr Flow, which types into whatever text field is
- * focused — this button is a fallback for devices without Wispr Flow.
+ * This uses the browser's optional Web Speech API. Wispr Flow, when installed,
+ * is a separate dictation app that types into the focused report field; this
+ * component does not detect, invoke, or depend on Wispr Flow.
  *
  * Contract (keep stable if replacing): onTranscript(text) is called with the
  * full recognised text so far; onListeningChange reports start/stop.
