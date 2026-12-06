@@ -84,6 +84,8 @@ export interface Incident {
   longitude?: number | null;
 
   vehicles: string[];
+  /** Optional reporter supplied detail aligned by vehicle type; may be absent on legacy reports. */
+  vehicle_details?: VehicleDetail[];
   injury_reported: boolean;
   road_blocked: boolean;
   priority: Priority;
@@ -141,7 +143,14 @@ export type CreateIncidentRequest = AccidentAnalysis &
     /** GPS = the witness's phone; PLACE = centre of the place they named. */
     location_source?: LocationSource | null;
     location_accuracy_m?: number | null;
+    vehicle_details?: VehicleDetail[];
   };
+
+export interface VehicleDetail {
+  vehicle_type: string;
+  registration_plate?: string | null;
+  description?: string | null;
+}
 
 export type LocationSource = "GPS" | "PLACE";
 

@@ -32,6 +32,7 @@ class IncidentCreate(BaseModel):
     location_source: LocationSource | None = None
     location_accuracy_m: int | None = Field(default=None, ge=0, le=100_000)
     vehicles: list[str] = Field(default_factory=list)
+    vehicle_details: list["VehicleDetail"] = Field(default_factory=list, max_length=20)
     injury_reported: bool = False
     road_blocked: bool = False
     priority: Priority = "MEDIUM"
@@ -44,6 +45,9 @@ class IncidentCreate(BaseModel):
             self.location_accuracy_m = None
         elif self.location_source != "GPS":
             self.location_accuracy_m = None
+        allowed_types = {vehicle.strip().lower() for vehicle in self.vehicles}
+        if any(detail.vehicle_type not in allowed_types for detail in self.vehicle_details):
+            raise ValueError("Vehicle details must match a reported vehicle type")
         return self
 
     @field_validator("name")
@@ -81,6 +85,28 @@ class IncidentEventOut(BaseModel):
     message: str
 
 
+class VehicleDetail(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    vehicle_type: str = Field(min_length=1, max_length=40)
+    registration_plate: str | None = Field(default=None, max_length=16)
+    description: str | None = Field(default=None, max_length=160)
+
+    @field_validator("vehicle_type")
+    @classmethod
+    def normalize_vehicle_type(cls, value: str) -> str:
+        return value.strip().lower()
+
+    @field_validator("registration_plate")
+    @classmethod
+    def normalize_registration_plate(cls, value: str | None) -> str | None:
+        return value.strip().upper() or None if value is not None else None
+
+    @field_validator("description")
+    @classmethod
+    def normalize_description(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
+
+
 class WitnessContact(BaseModel):
     """Who reported it — shown to police only, so they can call back to verify."""
     name: str
@@ -112,6 +138,11 @@ class IncidentOut(BaseModel):
     timeline: list[IncidentEventOut]
     # Filled only for police responses (never for hospitals or admins).
     witness: WitnessContact | None = None
+
+
+class PoliceIncidentOut(IncidentOut):
+    """Per-vehicle details are restricted to police incident responses."""
+    vehicle_details: list[VehicleDetail] = Field(default_factory=list)
 
 
 class ReporterTimelineEvent(BaseModel):

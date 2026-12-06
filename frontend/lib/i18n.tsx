@@ -204,6 +204,14 @@ const STRINGS = {
 
   // ---- details
   "details.title": { en: "Almost done.", ml: "ഏതാണ്ട് കഴിഞ്ഞു." },
+  "details.vehicleTitle": { en: "Vehicle details", ml: "വാഹനത്തിന്റെ വിവരങ്ങൾ" },
+  "details.optional": { en: "optional", ml: "ഐച്ഛികം" },
+  "details.vehicleHint": {
+    en: "Add a plate or brief description if you know it. You can leave either blank.",
+    ml: "അറിയാമെങ്കിൽ നമ്പർ പ്ലേറ്റോ ചെറിയ വിവരണമോ ചേർക്കാം. അറിയില്ലെങ്കിൽ ഒഴിവാക്കാം.",
+  },
+  "details.vehiclePlate": { en: "Registration plate (optional)", ml: "രജിസ്ട്രേഷൻ നമ്പർ (ഐച്ഛികം)" },
+  "details.vehicleDescription": { en: "Description, e.g. damaged front (optional)", ml: "വിവരണം, ഉദാ: മുൻവശം തകർന്നു (ഐച്ഛികം)" },
   "details.sub": {
     en: "So we can send your tracking link — and responders can reach you if they need directions.",
     ml: "ട്രാക്കിംഗ് ലിങ്ക് അയയ്ക്കാനും, വഴി അറിയാൻ രക്ഷാപ്രവർത്തകർക്ക് നിങ്ങളെ ബന്ധപ്പെടാനും.",

@@ -22,6 +22,9 @@ class Incident(Base):
     location_source: Mapped[str | None] = mapped_column(String(8), nullable=True)
     location_accuracy_m: Mapped[int | None] = mapped_column(Integer, nullable=True)
     vehicles: Mapped[list[str]] = mapped_column(JSON, default=list)
+    # Optional reporter-supplied per-vehicle details. Kept separate from the
+    # legacy vehicle-type list so old clients and consumers remain compatible.
+    vehicle_details: Mapped[list[dict[str, str | None]]] = mapped_column(JSON, default=list)
     injury_reported: Mapped[bool] = mapped_column(Boolean, default=False)
     road_blocked: Mapped[bool] = mapped_column(Boolean, default=False)
     priority: Mapped[str] = mapped_column(String(16), default="MEDIUM", index=True)

@@ -1,13 +1,14 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
-import type { AccidentAnalysis } from "@/types/incident";
+import type { AccidentAnalysis, VehicleDetail } from "@/types/incident";
 import { isFresh } from "./locate";
 
 /** The in-progress witness report, shared across the /report screens. */
 export interface ReportState {
   transcript: string;
   analysis: AccidentAnalysis | null;
+  vehicleDetails: VehicleDetail[];
   incidentId: string | null;
   /** Device position, if the witness shared it. */
   coords: [number, number] | null;
@@ -18,7 +19,7 @@ export interface ReportState {
   contact: { name: string; phone: string; email: string } | null;
 }
 
-const EMPTY: ReportState = { transcript: "", analysis: null, incidentId: null, coords: null, contact: null };
+const EMPTY: ReportState = { transcript: "", analysis: null, vehicleDetails: [], incidentId: null, coords: null, contact: null };
 const KEY = "accivoice.report";
 
 interface ReportContextValue {

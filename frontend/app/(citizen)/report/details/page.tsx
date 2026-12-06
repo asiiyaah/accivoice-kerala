@@ -27,6 +27,17 @@ export default function ReporterDetails() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [spoken, setSpoken] = useState<string | null>(null);
+  const [vehicleDetails, setVehicleDetails] = useState(
+    report.vehicleDetails?.length
+      ? report.vehicleDetails
+      : (report.analysis?.vehicles ?? []).map((vehicle_type) => ({ vehicle_type, registration_plate: "", description: "" })),
+  );
+
+  useEffect(() => {
+    if (!report.vehicleDetails?.length && report.analysis?.vehicles.length) {
+      setVehicleDetails(report.analysis.vehicles.map((vehicle_type) => ({ vehicle_type, registration_plate: "", description: "" })));
+    }
+  }, [report.analysis, report.vehicleDetails?.length]);
 
   useEffect(() => {
     if (ready && !report.analysis) router.replace("/report/listening");
@@ -84,6 +95,7 @@ export default function ReporterDetails() {
         reporter_name: contact.name,
         reporter_phone: contact.phone,
         reporter_email: contact.email,
+        vehicle_details: vehicleDetails.filter((v) => v.registration_plate?.trim() || v.description?.trim()),
       });
       if (remember) localStorage.setItem(SAVED_KEY, JSON.stringify(contact));
       if (!remember) localStorage.removeItem(SAVED_KEY);
@@ -145,6 +157,44 @@ export default function ReporterDetails() {
             </p>
             <LocationChip />
           </div>
+        )}
+
+        {analysis.vehicles.length > 0 && (
+          <section className="mt-5 space-y-3 rounded-2xl border border-line bg-card p-4">
+            <div>
+              <h2 className="font-bold">{t("details.vehicleTitle")} <span className="font-normal text-ink-3">({t("details.optional")})</span></h2>
+              <p className="mt-1 text-xs text-ink-3">{t("details.vehicleHint")}</p>
+            </div>
+            {analysis.vehicles.map((vehicle, index) => (
+              <div key={`${vehicle}-${index}`} className="space-y-2 rounded-xl bg-page p-3">
+                <p className="text-sm font-semibold capitalize">{vehicle}</p>
+                <input
+                  value={vehicleDetails[index]?.registration_plate ?? ""}
+                  onChange={(e) => {
+                    const next = vehicleDetails.map((item, i) => i === index ? { ...item, vehicle_type: vehicle, registration_plate: e.target.value } : item);
+                    setVehicleDetails(next);
+                    update({ vehicleDetails: next });
+                  }}
+                  className={inputCls}
+                  maxLength={16}
+                  placeholder={t("details.vehiclePlate")}
+                  aria-label={`${vehicle} registration plate`}
+                />
+                <input
+                  value={vehicleDetails[index]?.description ?? ""}
+                  onChange={(e) => {
+                    const next = vehicleDetails.map((item, i) => i === index ? { ...item, vehicle_type: vehicle, description: e.target.value } : item);
+                    setVehicleDetails(next);
+                    update({ vehicleDetails: next });
+                  }}
+                  className={inputCls}
+                  maxLength={160}
+                  placeholder={t("details.vehicleDescription")}
+                  aria-label={`${vehicle} description`}
+                />
+              </div>
+            ))}
+          </section>
         )}
 
         <div className="mt-5">

@@ -593,6 +593,7 @@ export async function mockCreateIncident(body: CreateIncidentRequest): Promise<I
     location_source: lat == null ? null : body.latitude != null && body.longitude != null ? "GPS" : "PLACE",
     location_accuracy_m: body.latitude != null && body.longitude != null ? (body.location_accuracy_m ?? null) : null,
     vehicles: body.vehicles,
+    vehicle_details: body.vehicle_details ?? [],
     injury_reported: body.injury_reported,
     road_blocked: body.road_blocked,
     priority: body.priority,

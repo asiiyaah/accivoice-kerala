@@ -268,7 +268,7 @@ const EVENT_TEXT: Record<string, string> = {
 const humanize = (code: string) => code.charAt(0) + code.slice(1).toLowerCase().replace(/_/g, " ");
 
 /** What the witness entered — kept only on their device, shown alongside live progress. */
-type WitnessDetails = Pick<Incident, "transcript" | "vehicles" | "injury_reported" | "road_blocked"> &
+type WitnessDetails = Pick<Incident, "transcript" | "vehicles" | "vehicle_details" | "injury_reported" | "road_blocked"> &
   Partial<Pick<Incident, "latitude" | "longitude">>;
 
 function normalizeProgress(p: BackendProgress, local?: Partial<Incident>): Incident {
@@ -284,6 +284,7 @@ function normalizeProgress(p: BackendProgress, local?: Partial<Incident>): Incid
     latitude: local?.latitude ?? null,
     longitude: local?.longitude ?? null,
     vehicles: local?.vehicles ?? [],
+    vehicle_details: local?.vehicle_details ?? [],
     injury_reported: local?.injury_reported ?? false,
     road_blocked: roadBlocked ?? false,
     priority: PRIORITIES.includes(p.priority) ? p.priority : "MEDIUM",
@@ -335,6 +336,7 @@ const witnessDetails = (i?: Incident): WitnessDetails | undefined =>
     ? {
         transcript: i.transcript,
         vehicles: i.vehicles,
+        vehicle_details: i.vehicle_details ?? [],
         injury_reported: i.injury_reported,
         road_blocked: i.road_blocked,
         latitude: i.latitude,
@@ -361,6 +363,7 @@ export async function createIncident(body: CreateIncidentRequest): Promise<Incid
       longitude: point?.[1] ?? null,
       ...locationMeta(body, point),
       vehicles: body.vehicles,
+      vehicle_details: body.vehicle_details ?? [],
       injury_reported: body.injury_reported,
       road_blocked: body.road_blocked,
       priority: body.priority,
@@ -369,6 +372,7 @@ export async function createIncident(body: CreateIncidentRequest): Promise<Incid
   const incident = normalizeProgress(p, {
     transcript: body.transcript,
     vehicles: body.vehicles,
+    vehicle_details: body.vehicle_details ?? [],
     injury_reported: body.injury_reported,
     road_blocked: body.road_blocked,
     latitude: point?.[0] ?? null,
