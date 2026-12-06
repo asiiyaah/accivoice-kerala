@@ -4,22 +4,58 @@ Branch: `main`
 
 This checklist tracks the Member 3 work plan in `MEMBER_3_Hospital_Ambulance.md`. “Blocked” means implementation depends on a shared contract or foundation that is not present or confirmed. Blocked work is intentionally parked; no UI-only workaround should bypass the police verification gate.
 
-## Status
+## M3-01–M3-13 dependency reassessment
 
-| Package | Status | Completion / dependency |
+| M3 task | Previous blocker | New implementation found | Remaining dependency | Status | Next action |
+|---|---|---|---|---|---|
+| M3-01 Profile/capacity | Member 1 organization ownership; no capacity model | `frontend/components/hospital/profile/HospitalProfileCapacity.tsx` provides a reusable editor | Hospital-scoped self-service profile API, capacity storage/audit, organization authorization; capacity units/freshness agreement | PARTIALLY UNBLOCKED | Bind only after the scoped profile/capacity API is delivered. |
+| M3-02 Verified inbox | Member 1 verification gate and offer event | M2 hides hospital identity from reporters until acceptance, not a hospital verification gate or offer API | Server-side verification filter, trusted organization offer, authorized details API and outbox | BLOCKED BY MEMBER 1 | Wait for Member 1's foundation; then verify list/detail isolation before wiring the UI. |
+| M3-03 Response/dispatch | M3-02 plus Member 1 state/outbox contract | Legacy incident-level accept/decline/ambulance actions remain in `backend/app/routes/hospital.py` | Offer/dispatch records, agreed transitions, atomic audit/outbox; backend `AT_HOSPITAL` still means handover | BLOCKED BY MEMBER 1 | Migrate only against the delivered state/outbox contract. |
+| M3-04 Fleet | No fleet model or ownership contract | `frontend/components/hospital/ambulances/AmbulanceFleet.tsx`; M2's `vehicle_details` is reporter-supplied crash-vehicle data, not fleet | Ambulance persistence/API, organization ownership, approved operational and availability enums | PARTIALLY UNBLOCKED | Bind the prepared UI after fleet schema/status API is agreed and available. |
+| M3-05 Driver accounts | Member 1 shared auth/membership/role contract | No driver implementation in the pull | Driver identity, active organization membership, role, lifecycle and server authorization | BLOCKED BY MEMBER 1 | Wait for shared auth/membership foundation. |
+| M3-06 Assignment/concurrency | M3-03/04/05 | No ambulance/assignment model/API or concurrency reservation added | Verified accepted offer, fleet records, driver authorization, atomic reservation and uniqueness/locking | BLOCKED BY MEMBER 1 | Implement reservation after offer, fleet and driver foundations land. |
+| M3-07 Driver dashboard/trips | M3-05/06 | `frontend/components/hospital/driver/DriverTripWorkspace.tsx` accepts one trip and caller-supplied actions | Driver-scoped assignment API, authorized action list and approved trip transitions | PARTIALLY UNBLOCKED | Bind after driver auth and assignment endpoints exist. |
+| M3-08 Tracking | M3-06/07 and Member 1 realtime authorization | `frontend/lib/locate.ts` adds explicit-call `watchLocation()` with timestamp/accuracy and cleanup | Active-assignment authorization, location transport/storage, realtime access and retention policy | PARTIALLY UNBLOCKED | Do not start/publish tracking until assigned-trip authorization and realtime contracts exist. |
+| M3-09 Recommendations | M3-01/02/06 and geographic data | No capacity, offer or fleet suitability implementation added | Shared clinical/capacity/ranking policy plus Member 1 offer/geographic data | BLOCKED BY SHARED AGREEMENT | Agree suitability inputs and policy after upstream data foundations are implemented. |
+| M3-10 Notifications/history | Member 1 outbox and persisted operational records | No outbox/event consumer or history model added; email calls remain direct | Durable outbox/event, retries/deduplication, scoped delivery and persisted records | BLOCKED BY MEMBER 1 | Integrate only with Member 1's implemented outbox. |
+| M3-11 UI redesign | Operational API/roles/data were unavailable | Responsive shell in `frontend/app/hospital/(desk)/layout.tsx`, `page.tsx`, `frontend/components/hospital/HospitalWorkspaceNav.tsx` and `HospitalIntegrationNotice.tsx` | Verified inbox, role capabilities, capacity/fleet/driver APIs; dashboard data states | PARTIALLY UNBLOCKED | Keep real operational tabs unavailable until authorized data APIs exist. |
+| M3-12 | Not listed in previous plan/checklist | No package or implementation found in `MEMBER_3_Hospital_Ambulance.md` or the two contract/progress docs | Team must define scope, owner and dependencies | BLOCKED BY SHARED AGREEMENT | Add an agreed package definition before scheduling work. |
+| M3-13 | Not listed in previous plan/checklist | No package or implementation found in `MEMBER_3_Hospital_Ambulance.md` or the two contract/progress docs | Team must define scope, owner and dependencies | BLOCKED BY SHARED AGREEMENT | Add an agreed package definition before scheduling work. |
+
+M3-00 baseline documentation remains in progress because the reporter/hospital projection proposal is not approved. No M3-01–M3-13 package is fully UNBLOCKED or ALREADY COMPLETED. M3-01/04/07/08/11 have only the independent presentation/browser portions noted above. The reporter hospital-identity compatibility issue is resolved at the API projection level; that is not completion of an entire M3 package.
+
+## Member 2 pull reassessment — implementation evidence
+
+Repository snapshot before this documentation-only commit: branch `main`, `HEAD` and `origin/main` both at `1a293c6` (`docs(reporter): document contracts and extraction evaluation`). The pull introduced `d19141e` and `1a293c6`; these are already included in the then-current `origin/main`. Other Member 2-authored reporter changes now present in history are:
+
+| Commit | Files changed | Actual result |
 |---|---|---|
-| M3-00 Baseline and shared contracts | In progress | Repo baseline recorded. Member 1's ownership/verified-offer direction is agreed, but implementation is pending. Member 2's reporter visibility proposal is received and still pending team approval. |
-| M3-01 Hospital profile and capacity | Partially independent | Profile/capacity editor UI is prepared. Existing hospital details are managed through Admin APIs; hospital self-service read/update, capacity persistence/audit and organization scoping await Member 1's model/API. |
-| M3-02 Verified incident inbox | Blocked until Member 1 | Requires server-side verification gate, authorized offer API/event and organization isolation. Existing hospital API still includes pre-verification reports. |
-| M3-03 Hospital response and dispatch lifecycle | Requires shared integration | Depends on M3-02 and Member 1's authoritative state machine and outbox. |
-| M3-04 Ambulance fleet management | Partially independent | Reusable registration/type/status/availability form and unit card are prepared. Persistence, canonical status options and ownership require the shared API/model. |
-| M3-05 Driver accounts and management | Blocked until Member 1 | Requires shared authentication, organization membership and backend driver authorization. |
-| M3-06 Ambulance assignment and concurrency safety | Requires shared integration | Depends on accepted offers, fleet, driver membership and transactional reservation safeguards. |
-| M3-07 Driver dashboard and trip updates | Partially independent | Mobile-first single-trip view is prepared. Authorized assignment loading and allowed actions depend on M3-05/06 and Member 1's role contract. |
-| M3-08 Realtime location and tracking | Partially independent | Opt-in browser location watch is prepared. Starting it from a driver screen, publishing samples, and displaying live tracking require active assignments, authorization and realtime infrastructure. |
-| M3-09 Hospital recommendations | Requires shared integration | Depends on verified offers, capacity, fleet availability and agreed geographic/clinical policy. |
-| M3-10 Hospital notifications and operational history | Blocked until Member 1 | Requires transactional outbox/notification integration and persisted operational records. |
-| M3-11 Hospital UI redesign | Partially independent | Dashboard shell and navigation can proceed. Data-backed loading/error/empty/success states and operational views wait for real authorized APIs; show integration-pending honestly in the meantime. |
+| `3886d7e` `fix(reporter): hide unaccepted hospital assignment` | `backend/app/routes/incidents.py` | Omits reporter hospital summary until `hospital_status == ACCEPTED`. |
+| `bd54507` `fix(reporter): gate guest hospital name on acceptance` | `backend/app/services/guest_tracking.py` | Returns `assigned_hospital_name` only after acceptance. |
+| `f3599fd` `test(reporter): expect hospital details after acceptance` | `backend/tests/test_hospital_admin.py`; `backend/tests/test_police_verification.py` | Updates assertions for the acceptance gate. |
+| `9a3ad11` `fix(reporter): clarify voice input methods` | `frontend/lib/i18n.tsx` | Copy changes only. |
+| `d19141e` `feat(reporter): capture structured vehicle details` | `backend/app/models/incident.py`; `backend/app/routes/incidents.py`; `backend/app/schemas/incident.py`; `backend/migrations/versions/0006_incident_vehicle_details.py`; `frontend/app/(citizen)/report/details/page.tsx`; `frontend/lib/api.ts`; `frontend/lib/i18n.tsx`; `frontend/lib/mock.ts`; `frontend/lib/report-store.tsx`; `frontend/types/incident.ts` | Adds optional reporter vehicle type/plate/description capture and JSON persistence. `PoliceIncidentOut` includes these details; ordinary `IncidentOut` (used by hospital routes) omits them. This is not ambulance fleet data. |
+| `1a293c6` `docs(reporter): document contracts and extraction evaluation` | `backend/data/evaluation/reporter_extraction_v1.jsonl`; `backend/scripts/__init__.py`; `backend/scripts/evaluate_reporter_extraction.py`; `backend/tests/test_reporter_extraction_eval.py`; `docs/implementation/member-2-reporter-ai-contract.md`; `frontend/components/VoiceButton.tsx` | Adds reporter/AI proposal and extraction evaluation assets; it does not implement hospital projection, evidence access or outbox delivery. |
+
+### Verified behavior and remaining gaps
+
+- Reporter progress routes are `POST /api/incidents`, `GET /api/me/incidents`, `GET /api/me/incidents/{incident_id}` and guest `GET /api/incidents/{incident_id}/guest-tracking`. `reporter_progress()` in `backend/app/routes/incidents.py` and `get_guest_tracking_response()` in `backend/app/services/guest_tracking.py` gate the hospital summary/name on `ACCEPTED`. This resolves premature reporter hospital identity exposure in those projections.
+- Reporter status fields are typed, but authenticated progress still copies every `IncidentEvent.event` into `ReporterTimelineEvent.event`. Guest tracking has a public event map, but it explicitly tells the reporter that a hospital declined or the incident was reassigned. No team-approved generic progress projection replaces those event details yet.
+- `backend/app/schemas/incident.py` defines `VehicleDetail` and `PoliceIncidentOut`; migration `0006_incident_vehicle_details.py` persists `Incident.vehicle_details`. `backend/app/routes/hospital.py` uses `IncidentOut`, which omits `vehicle_details`. Hospitals currently receive only the legacy `vehicles` type list plus transcript, location, statuses and full timeline messages; this is not a verified-only or care-coordination-only projection.
+- `IncidentOut` omits `witness` contact by default and there is no reporter identity-document/evidence model or upload/access route in the application. The hospital response does include `transcript`, so sensitive free-text can still be exposed through ordinary hospital incident access. Scene evidence access is not implemented.
+- The hospital API remains `GET /api/hospital/incidents` and `GET /api/hospital/incidents/{incident_id}`, scoped by integer `hospital_id` only. It does not filter `verification_status`; incident creation still preassigns and emails injury reports while verification is pending. No `organization_id`, offer model, durable outbox model/event or outbox worker exists in the backend.
+- Emails are called directly through `notify_hospital()` in `backend/app/routes/incidents.py` and from reassignment in `backend/app/routes/hospital.py`; reporter confirmation is also sent directly from incident creation. No transactional outbox or reporter progress notification integration was added.
+- The target trip contract says `AT_HOSPITAL` means arrival at the receiving hospital. Current backend literal/comment, `POST /api/hospital/incidents/{incident_id}/ambulance/{action}`, `AMBULANCE_AT_HOSPITAL` guest text, frontend status labels and mock progression still define it as patient handover. M2's document records the target proposal, but behavior is not yet compatible.
+
+## Compatibility with current Member 3 code
+
+| Member 3 implementation | Compatibility finding |
+|---|---|
+| `frontend/app/hospital/(desk)/page.tsx`, `layout.tsx`, `incidents/[id]/page.tsx`, `frontend/components/hospital/HospitalWorkspaceNav.tsx`, `HospitalIntegrationNotice.tsx` | M2's reporter vehicle schema does not conflict. The overview/detail pages do not fetch or display incident data pending Member 1's safe API. Existing hospital APIs remain unsafe server-side. |
+| `frontend/components/hospital/profile/HospitalProfileCapacity.tsx` | Uses the existing Admin `Hospital` type and generic save callbacks; M2 did not change that type. No hospital self-service endpoint or capacity persistence exists. |
+| `frontend/components/hospital/ambulances/AmbulanceFleet.tsx` | Its fleet fields are distinct from incident `vehicle_details`; no API/status mapping exists, by design. |
+| `frontend/components/hospital/driver/DriverTripWorkspace.tsx` | Generic status/actions do not consume reporter vehicle details. It is not wired to driver APIs. Its receiving-hospital-arrival wording conflicts with current backend handover semantics until the backend contract is migrated. |
+| `frontend/lib/locate.ts` | M2's `report-store.tsx` uses the existing `isFresh()` helper; the added explicit `watchLocation()` helper is additive and unused by reporter capture. No coordinate upload/authorization integration exists. |
 
 ## Current implementation slice
 
@@ -50,7 +86,7 @@ Received 2026-12-05; still pending team approval. See the [contract draft](membe
 - Hospital identity is visible to reporters only after acceptance. Decline/reassignment details are replaced with generic progress text.
 - Reporter notifications come from Member 1's transactional outbox; Member 3 does not publish directly to reporters.
 - Hospital data after verification is limited to care coordination. Identity documents are never exposed through ordinary hospital access; contact details stay hidden pending explicit agreement on necessity and controls.
-- Compatibility issue recorded: `ReporterIncidentProgress` currently includes a hospital summary before acceptance, and guest tracking currently exposes `assigned_hospital_name`. Correct after team approval, while preserving Member 1's server-side verification gate.
+- Reporter hospital-identity compatibility issue: resolved in the current code by M2's acceptance checks in `reporter_progress()` and guest tracking. The separate Member 1 server-side hospital verification gate is still missing. Reporter timeline events remain broader than the proposed generic decline/reassignment view.
 
 ## Completed work
 
@@ -68,6 +104,7 @@ Continue independent dashboard and reusable UI work without fake data or unverif
 
 ## Validation and repository state
 
+- Documentation-only reassessment; no tests were run.
+- `git diff --check` passed before commit.
 - Frontend TypeScript check passed: `node node_modules/typescript/bin/tsc --noEmit -p tsconfig.json`.
-- `git diff --check` passed. No frontend test script or test framework is configured, so no focused UI tests were run.
 - The pre-existing modified `README.md` and untracked `MEMBER_3_Hospital_Ambulance.md` are preserved and must remain unstaged unless their owner requests otherwise.
