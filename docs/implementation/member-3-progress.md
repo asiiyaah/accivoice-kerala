@@ -12,10 +12,10 @@ This checklist tracks the Member 3 work plan in `MEMBER_3_Hospital_Ambulance.md`
 | M3-01 Hospital profile and capacity | Partially independent | Profile UI may use existing profile fields/APIs. Capacity persistence, audit and organization ownership await Member 1's model. |
 | M3-02 Verified incident inbox | Blocked until Member 1 | Requires server-side verification gate, authorized offer API/event and organization isolation. Existing hospital API still includes pre-verification reports. |
 | M3-03 Hospital response and dispatch lifecycle | Requires shared integration | Depends on M3-02 and Member 1's authoritative state machine and outbox. |
-| M3-04 Ambulance fleet management | Partially independent | UI/components can be prepared; persistent fleet ownership and availability require the agreed shared ownership model. |
+| M3-04 Ambulance fleet management | Partially independent | Reusable registration/type/status/availability form and unit card are prepared. Persistence, canonical status options and ownership require the shared API/model. |
 | M3-05 Driver accounts and management | Blocked until Member 1 | Requires shared authentication, organization membership and backend driver authorization. |
 | M3-06 Ambulance assignment and concurrency safety | Requires shared integration | Depends on accepted offers, fleet, driver membership and transactional reservation safeguards. |
-| M3-07 Driver dashboard and trip updates | Partially independent | Responsive screens can be prepared; real assignments and status actions depend on M3-05/06 and Member 1's role contract. |
+| M3-07 Driver dashboard and trip updates | Partially independent | Mobile-first single-trip view is prepared. Authorized assignment loading and allowed actions depend on M3-05/06 and Member 1's role contract. |
 | M3-08 Realtime location and tracking | Partially independent | Opt-in browser location watch is prepared. Starting it from a driver screen, publishing samples, and displaying live tracking require active assignments, authorization and realtime infrastructure. |
 | M3-09 Hospital recommendations | Requires shared integration | Depends on verified offers, capacity, fleet availability and agreed geographic/clinical policy. |
 | M3-10 Hospital notifications and operational history | Blocked until Member 1 | Requires transactional outbox/notification integration and persisted operational records. |
@@ -27,6 +27,7 @@ This checklist tracks the Member 3 work plan in `MEMBER_3_Hospital_Ambulance.md`
 - Profile/capacity, fleet, driver and tracking interfaces: only reusable shells/components may proceed until the relevant persisted models and authorization contracts exist. Do not add fake operational data.
 - Dashboard data states: role/access loading is handled by the existing shared role gate. Offer loading, error, empty and success states remain blocked until a safe verified-offer API exists; do not simulate these states with fabricated records.
 - Location foundation: an explicit-call browser watch helper returns timestamped coordinates and accuracy, with cleanup and permission/error reporting. It does not collect automatically, persist, publish or claim that live tracking is active.
+- Fleet/driver presentation: reusable fleet form/card and single-assignment driver trip view are prepared. They do not fetch data, define ownership, seed examples, or supply canonical status options; callers must bind approved API results/actions.
 
 ## Member 1 agreed target — foundation implementation pending
 
@@ -56,6 +57,7 @@ Received 2026-12-05; still pending team approval. See the [contract draft](membe
 - Recorded current APIs, reusable pieces, missing data models, proposed interfaces and Member 1/2 questions in [the contract draft](member-3-hospital-ambulance-contract.md).
 - Added the responsive hospital workspace navigation and a data-free overview integration state; incident details/actions remain unavailable until the verified-only API is ready.
 - Added a browser location-watch helper for later assigned-trip integration; it sends no coordinates and starts only when explicitly called.
+- Added reusable fleet and single-assignment driver UI components ready to bind to the agreed API, without mock data or frontend authorization assumptions.
 - Commit `78bd0e5` — `docs(hospital): document operational contracts` (contract draft only).
 
 ## Safe next step
