@@ -16,7 +16,7 @@ This checklist tracks the Member 3 work plan in `MEMBER_3_Hospital_Ambulance.md`
 | M3-05 Driver accounts and management | Blocked until Member 1 | Requires shared authentication, organization membership and backend driver authorization. |
 | M3-06 Ambulance assignment and concurrency safety | Requires shared integration | Depends on accepted offers, fleet, driver membership and transactional reservation safeguards. |
 | M3-07 Driver dashboard and trip updates | Partially independent | Responsive screens can be prepared; real assignments and status actions depend on M3-05/06 and Member 1's role contract. |
-| M3-08 Realtime location and tracking | Partially independent | Provider/UI abstraction may be prepared; live location requires active assignments, authorization and realtime infrastructure. |
+| M3-08 Realtime location and tracking | Partially independent | Opt-in browser location watch is prepared. Starting it from a driver screen, publishing samples, and displaying live tracking require active assignments, authorization and realtime infrastructure. |
 | M3-09 Hospital recommendations | Requires shared integration | Depends on verified offers, capacity, fleet availability and agreed geographic/clinical policy. |
 | M3-10 Hospital notifications and operational history | Blocked until Member 1 | Requires transactional outbox/notification integration and persisted operational records. |
 | M3-11 Hospital UI redesign | Partially independent | Dashboard shell and navigation can proceed. Data-backed loading/error/empty/success states and operational views wait for real authorized APIs; show integration-pending honestly in the meantime. |
@@ -26,6 +26,7 @@ This checklist tracks the Member 3 work plan in `MEMBER_3_Hospital_Ambulance.md`
 - Hospital dashboard foundation: **complete**. The responsive workspace shell, reusable integration notice and truthful pending state are in place. The overview and direct incident detail page do not fetch or render the current unverified incident feed. The API itself remains unsafe until Member 1 delivers the server-side gate; this UI work does not fix backend access.
 - Profile/capacity, fleet, driver and tracking interfaces: only reusable shells/components may proceed until the relevant persisted models and authorization contracts exist. Do not add fake operational data.
 - Dashboard data states: role/access loading is handled by the existing shared role gate. Offer loading, error, empty and success states remain blocked until a safe verified-offer API exists; do not simulate these states with fabricated records.
+- Location foundation: an explicit-call browser watch helper returns timestamped coordinates and accuracy, with cleanup and permission/error reporting. It does not collect automatically, persist, publish or claim that live tracking is active.
 
 ## Member 1 agreed target — foundation implementation pending
 
@@ -54,6 +55,7 @@ Received 2026-12-05; still pending team approval. See the [contract draft](membe
 - Inspected the current hospital routes, models, schemas, role dependencies, dashboard, incident detail UI and hospital service.
 - Recorded current APIs, reusable pieces, missing data models, proposed interfaces and Member 1/2 questions in [the contract draft](member-3-hospital-ambulance-contract.md).
 - Added the responsive hospital workspace navigation and a data-free overview integration state; incident details/actions remain unavailable until the verified-only API is ready.
+- Added a browser location-watch helper for later assigned-trip integration; it sends no coordinates and starts only when explicitly called.
 - Commit `78bd0e5` — `docs(hospital): document operational contracts` (contract draft only).
 
 ## Safe next step
