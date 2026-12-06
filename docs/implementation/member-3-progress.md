@@ -9,7 +9,7 @@ This checklist tracks the Member 3 work plan in `MEMBER_3_Hospital_Ambulance.md`
 | Package | Status | Completion / dependency |
 |---|---|---|
 | M3-00 Baseline and shared contracts | In progress | Repo baseline recorded. Member 1's ownership/verified-offer direction is agreed, but implementation is pending. Member 2's reporter visibility proposal is received and still pending team approval. |
-| M3-01 Hospital profile and capacity | Partially independent | Profile UI may use existing profile fields/APIs. Capacity persistence, audit and organization ownership await Member 1's model. |
+| M3-01 Hospital profile and capacity | Partially independent | Profile/capacity editor UI is prepared. Existing hospital details are managed through Admin APIs; hospital self-service read/update, capacity persistence/audit and organization scoping await Member 1's model/API. |
 | M3-02 Verified incident inbox | Blocked until Member 1 | Requires server-side verification gate, authorized offer API/event and organization isolation. Existing hospital API still includes pre-verification reports. |
 | M3-03 Hospital response and dispatch lifecycle | Requires shared integration | Depends on M3-02 and Member 1's authoritative state machine and outbox. |
 | M3-04 Ambulance fleet management | Partially independent | Reusable registration/type/status/availability form and unit card are prepared. Persistence, canonical status options and ownership require the shared API/model. |
@@ -28,6 +28,7 @@ This checklist tracks the Member 3 work plan in `MEMBER_3_Hospital_Ambulance.md`
 - Dashboard data states: role/access loading is handled by the existing shared role gate. Offer loading, error, empty and success states remain blocked until a safe verified-offer API exists; do not simulate these states with fabricated records.
 - Location foundation: an explicit-call browser watch helper returns timestamped coordinates and accuracy, with cleanup and permission/error reporting. It does not collect automatically, persist, publish or claim that live tracking is active.
 - Fleet/driver presentation: reusable fleet form/card and single-assignment driver trip view are prepared. They do not fetch data, define ownership, seed examples, or supply canonical status options; callers must bind approved API results/actions.
+- Profile/capacity presentation: a reusable editor uses the existing hospital profile fields and separate manually reported emergency/ICU counts. No hospital self-service profile endpoint or capacity persistence exists here. Integration requires Member 1's server-scoped organization/profile API, capacity write/read contract, and updated-at/updated-by audit fields.
 
 ## Member 1 agreed target — foundation implementation pending
 
@@ -58,6 +59,7 @@ Received 2026-12-05; still pending team approval. See the [contract draft](membe
 - Added the responsive hospital workspace navigation and a data-free overview integration state; incident details/actions remain unavailable until the verified-only API is ready.
 - Added a browser location-watch helper for later assigned-trip integration; it sends no coordinates and starts only when explicitly called.
 - Added reusable fleet and single-assignment driver UI components ready to bind to the agreed API, without mock data or frontend authorization assumptions.
+- Added a reusable profile/capacity editor with coordinate/count validation and explicit manual-capacity freshness metadata; no API or ownership schema was added.
 - Commit `78bd0e5` — `docs(hospital): document operational contracts` (contract draft only).
 
 ## Safe next step
