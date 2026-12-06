@@ -1,6 +1,6 @@
 # Member 3 Hospital and Ambulance Contracts (Draft)
 
-**Status:** Draft; Member 1's hospital/ambulance proposal (2026-12-06) and Member 2's reporter-progress/hospital-visible-data proposal (2026-12-05) are received and pending team approval. Nothing in this document is a finalized API, database or event contract. Do not implement consumers that expose hospital data before the verification gate is confirmed.
+**Status:** Draft; the Member 1 ownership and verified-offer direction is agreed, with implementation pending. The nearest-active-located hospital is the interim routing rule, and `AT_HOSPITAL` means arrival at the receiving hospital. Member 2's reporter-progress/hospital-visible-data proposal (received 2026-12-05) remains pending team approval. Nothing here finalizes an API, database schema or event contract. Do not expose hospital data before the server-side verification gate is confirmed.
 
 ## Baseline inspected
 
@@ -35,7 +35,7 @@ The existing hospital scope is worth retaining. Its incident inbox is not safe f
 3. Member 1 proposes a durable outbox event (example: `HospitalIncidentOffered`) written in the same database transaction as successful authorized verification and hospital assignment. Proposed minimal payload: `event_id`, `schema_version`, `incident_id`, `district_id`, recipient `organization_id`, optional `hospital_id`, `occurred_at` and correlation ID. Hospital details are fetched through an authorized API.
 4. `organization_id` is proposed as the tenant/ownership key. Each hospital profile belongs to exactly one organization and one district; existing integer `hospital_id` remains the hospital-profile ID during migration. An offer names the recipient organization and may include its hospital profile ID. Server-side trusted routing selects the recipient; clients cannot establish access by supplying an ID. Hospital users access only incidents offered or assigned to their organization.
 5. A hospital offer is created only after an authorized verification commits successfully. Pending, under-review, rejected and information-requested incidents produce no offer. The proposal requires outbox retry, consumer deduplication by `event_id`, and one offer per incident/recipient/offer version so retries do not duplicate offers.
-6. The proposed first routing rule is a server-selected eligible hospital. Whether the prototype's nearest active, located hospital remains the interim rule or district/jurisdiction eligibility replaces it is unresolved and requires team confirmation.
+6. The first routing rule is a server-selected nearest active, located hospital, retaining the prototype's interim policy. District/jurisdiction eligibility may be revisited separately.
 7. The hospital API reads only offers explicitly addressed to the authenticated user's organization. Unverified incidents must return no record and trigger no notification, cache entry or subscription.
 8. Member 3 consumes the agreed offer/API; it does not infer hospital eligibility from `verification_status` in the browser or create a parallel verification mechanism.
 
@@ -45,14 +45,14 @@ Keep these records separate from the incident's police verification state. Membe
 
 - Hospital response: `PENDING` → `NOTIFIED` → `ACCEPTED` or `DECLINED`. A decline may trigger an offer to the next eligible hospital. `WITHDRAWN` withdraws an offer and does not undo police verification.
 - Ambulance trip: `NOT_REQUIRED` → `REQUESTED` → `DISPATCHED` → `EN_ROUTE` → `ARRIVED` → `TRANSPORTING` → `AT_HOSPITAL`.
-- In Member 1's proposal, `ARRIVED` means arrival at the accident scene and `AT_HOSPITAL` means arrival at the receiving hospital. Member 2's pending proposal defines `AT_HOSPITAL` as patient handover. This semantic conflict is unresolved; the team must reconcile it before any status/event implementation, potentially by representing hospital arrival and handover separately.
+- The agreed meanings are `ARRIVED` = arrival at the accident scene and `AT_HOSPITAL` = arrival at the receiving hospital. If patient handover needs its own status, model it separately.
 - Trip/vehicle availability is a distinct lifecycle. Handover alone does not mark a unit available if return-to-base is required.
 
 Member 1 proposes that only dispatch staff in the assigned organization and the assigned driver make their permitted transitions. Each accepted transition updates authoritative database state, timeline/audit record and outbox event atomically. Invalid or duplicate transitions are rejected or handled idempotently; retries produce no duplicate downstream effects.
 
 The existing `NOTIFIED` / `ACCEPTED` / `DECLINED` incident fields are legacy integration data. Migration and transition mapping require Member 1 agreement; do not silently replace or reinterpret those values in a Member 3-only change.
 
-### Hospital roles and drivers (Member 1 proposal; pending team approval)
+### Hospital roles and drivers (agreed target; implementation pending)
 
 - `HOSPITAL_ADMIN` manages hospital staff and profile.
 - `HOSPITAL_DISPATCH` views that hospital's offered cases, accepts or declines, and manages ambulance requests/dispatch.
@@ -82,7 +82,7 @@ Route names and schema versions must be agreed before implementation.
 
 1. Reporter progress uses an allowlisted view. Proposed verification values: `PENDING`, `VERIFIED`, `REJECTED`; proposed incident values: `REPORTED`, `CONFIRMED`, `RESPONDING`, `RESOLVED`; include only safe police, hospital and ambulance progress.
 2. `ARRIVED` means the ambulance reached the accident scene.
-3. `AT_HOSPITAL` means patient handover at the hospital. This conflicts with Member 1's received proposal that it means arrival at the receiving hospital; resolve the shared meaning before implementation.
+3. `AT_HOSPITAL` means arrival at the receiving hospital. Patient handover requires a separate state/event if needed.
 4. Show hospital identity to reporters only after hospital acceptance.
 5. If a hospital rejects an offer and it is reassigned, reporter progress uses a generic message; do not expose the internal rejection or reassignment reason.
 6. Reporter notifications are driven by Member 1's transactional outbox.
@@ -116,7 +116,7 @@ No reporter transcript, phone, identity document or evidence content should be c
 
 ## Open decisions required before implementation beyond M3-00
 
-- Member 1's proposals are received (2026-12-06), pending team approval: organization/hospital ownership and migration mapping; verified-only offer and durable outbox payload/retry/deduplication; trusted routing; role/membership permissions; transition authority and atomic audit/outbox behavior. Confirm nearest-active-hospital versus district/jurisdiction eligibility.
-- Team: reconcile `AT_HOSPITAL` (receiving-hospital arrival vs patient handover) and confirm whether handover needs a distinct state/event.
+- Member 1's ownership/verified-offer direction and role targets are agreed; implementation/migration still pending: organization ownership, existing-user mapping, server-side authorization, verified-only offer, durable outbox, retry/deduplication, transition authority and atomic audit/outbox behavior.
+- Product/operations: decide later whether a distinct patient-handover state/event is needed; `AT_HOSPITAL` currently means arrival at receiving hospital.
 - Member 2: reporter-progress and hospital-visible-data proposal received; pending team approval. Confirm the allowlisted fields/status meanings, post-acceptance hospital identity rule, generic decline/reassignment wording, outbox ownership and care-coordination field list.
 - Product/operations: capacity units and freshness threshold; required capabilities; decline reason policy; trip completion versus return-to-base availability; location sampling and retention policy.
