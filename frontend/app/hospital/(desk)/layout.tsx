@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import Icon from "@/components/Icon";
 import RequireRole from "@/components/RequireRole";
+import HospitalWorkspaceNav from "@/components/hospital/HospitalWorkspaceNav";
 import { useAuth } from "@/lib/auth";
 
 /** Hospital emergency desk: compact top bar, no sidebar — one job, done fast. */
@@ -50,6 +51,7 @@ function TopBar() {
           </button>
         </div>
       </div>
+      <HospitalWorkspaceNav />
       <div className="hazard h-1 opacity-60" aria-hidden />
     </header>
   );
